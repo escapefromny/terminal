@@ -24,6 +24,8 @@ pub struct Filtered {
     /// The rows to show, or `None` for all of them, as while the query is empty or invalid.
     shown: Option<Vec<usize>>,
     matches: Vec<Match>,
+    /// How many lines it chose, not counting those around them.
+    chosen: usize,
 }
 
 impl Filtered {
@@ -37,6 +39,7 @@ impl Filtered {
             filter,
             shown: None,
             matches: Vec::new(),
+            chosen: 0,
         };
         filtered.apply(grid, output_row, block_rows);
         filtered
@@ -45,6 +48,7 @@ impl Filtered {
     /// Works out what to show, again if the block has been re-wrapped.
     pub(super) fn apply(&mut self, grid: &Grid<Cell>, output_row: usize, block_rows: usize) {
         self.matches.clear();
+        self.chosen = 0;
         self.shown = None;
         let Some(regex) = self.filter.query.compile() else {
             return;
@@ -61,6 +65,7 @@ impl Filtered {
             ));
         });
 
+        self.chosen = lines.iter().filter(|line| line.1).count();
         // The command always shows.
         let mut shown: Vec<usize> = (0..output_row).collect();
         let context = self.filter.context;
@@ -132,6 +137,12 @@ impl<L: EventListener> Screen<L> {
     /// The filter on a block, if it has one.
     pub fn filter(&self, id: BlockId) -> Option<&Filter> {
         Some(&self.block_by_id(id)?.filtered?.filter)
+    }
+
+    /// How many lines a block's filter chose, or `None` while it isn't looking for anything.
+    pub fn filter_count(&self, id: BlockId) -> Option<usize> {
+        let filtered = self.block_by_id(id)?.filtered?;
+        filtered.shown.as_ref().map(|_| filtered.chosen)
     }
 
     /// Filters a block, or stops. One in progress can't be filtered.

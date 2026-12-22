@@ -166,7 +166,7 @@ impl TerminalView {
 
         let (block, rest) = match bar.purpose {
             Purpose::Find(block) => (block, self.find_controls(cx)),
-            Purpose::Filter(block) => (Some(block), self.filter_controls(options, cx)),
+            Purpose::Filter(block) => (Some(block), self.filter_controls(block, options, cx)),
         };
         // Finding stays put at the top while it moves through the output.
         let block = block.filter(|_| matches!(bar.purpose, Purpose::Filter(_)));
@@ -228,18 +228,22 @@ impl TerminalView {
             self.bar_button("find-down", "↓", "Next  Enter", false)
                 .on_click(cx.listener(|view, _, _, cx| view.step_find(Direction::Down, cx)))
                 .into_any_element(),
-            div()
-                .flex_none()
-                .min_w(px(36.0))
-                .px_1()
-                .text_right()
-                .child(label)
-                .into_any_element(),
+            count(label),
         ]
     }
 
-    fn filter_controls(&self, options: &Filter, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+    fn filter_controls(
+        &self,
+        block: BlockId,
+        options: &Filter,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
         let context = options.context;
+        let label = match self.session.screen.lock().filter_count(block) {
+            None => String::new(),
+            Some(1) => "1 line".into(),
+            Some(count) => format!("{count} lines"),
+        };
         vec![
             self.bar_button("invert", "⇄", "Show lines that don't match", options.invert)
                 .on_click(cx.listener(|view, _, _, cx| {
@@ -264,6 +268,7 @@ impl TerminalView {
                     view.change_options(|it| it.context = (it.context + 1).min(MAX_CONTEXT), cx);
                 }))
                 .into_any_element(),
+            count(label),
         ]
     }
 
@@ -295,4 +300,14 @@ impl TerminalView {
             .tooltip(tip(SharedString::from(about), &self.palette))
             .child(label)
     }
+}
+
+fn count(label: String) -> gpui::AnyElement {
+    div()
+        .flex_none()
+        .min_w(px(44.0))
+        .px_1()
+        .text_right()
+        .child(label)
+        .into_any_element()
 }

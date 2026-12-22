@@ -39,7 +39,9 @@ fn only_matching_lines_and_the_command_are_left() {
         ["$ seq", "3", "13", "23", "30"]
     );
     assert_eq!(shell.screen.height(0), 5.0 * ROW + 2.0 * BLOCK_PADDING);
+    assert_eq!(shell.screen.filter_count(0), Some(4));
     assert_eq!(left(&mut shell, matching("nothing")), ["$ seq"]);
+    assert_eq!(shell.screen.filter_count(0), Some(0));
     // The command itself isn't output, so it doesn't count as a match.
     assert_eq!(left(&mut shell, matching("seq")), ["$ seq"]);
     shell.screen.set_filter(0, None);
@@ -57,6 +59,8 @@ fn context_and_inversion() {
         left(&mut shell, filter.clone()),
         ["$ seq", "2", "3", "4", "5", "6", "7"]
     );
+    // The lines around them aren't counted.
+    assert_eq!(shell.screen.filter_count(0), Some(2));
     filter.context = 0;
     filter.invert = true;
     assert_eq!(
@@ -86,6 +90,7 @@ fn case_and_expressions() {
 fn an_unfinished_query_hides_nothing() {
     let mut shell = counted(5);
     assert_eq!(left(&mut shell, Filter::default()).len(), 6);
+    assert_eq!(shell.screen.filter_count(0), None);
     let mut filter = matching("(");
     filter.query.is_regex = true;
     assert!(filter.query.is_invalid());
