@@ -7,6 +7,10 @@ use super::*;
 use crate::feed::Feed;
 use crate::session::GridSize;
 
+#[path = "filter_tests.rs"]
+mod filter;
+#[path = "find_tests.rs"]
+mod find;
 #[path = "pinned_tests.rs"]
 mod pinned;
 
@@ -368,4 +372,32 @@ fn a_command_longer_than_history_still_copies() {
     let output = shell.screen.block(0).output();
     assert!(output.ends_with(&format!("\n{}", HISTORY + 500)));
     assert!(!output.contains('$'));
+}
+
+#[test]
+fn a_block_remembers_where_it_ran() {
+    let mut shell = Shell::new();
+    shell.write("\x1b]133;A;cwd=/a;branch=main\x07$ ");
+    shell.start("git switch other");
+    shell.write("\x1b]133;D;0\x07\x1b]133;A;cwd=/a;branch=other\x07$ ");
+    let branch = |index: usize| shell.screen.block(index).info.whereabouts.branch.clone();
+    let last = shell.screen.count() - 1;
+    assert_eq!(branch(last - 1).as_deref(), Some("main"));
+    assert_eq!(branch(last).as_deref(), Some("other"));
+}
+
+#[test]
+fn clearing_blocks_keeps_what_is_in_progress() {
+    let mut shell = Shell::new();
+    shell.count(30);
+    shell.screen.toggle_block(0);
+    shell.start("build");
+    shell.write("working\r\n");
+    shell.screen.clear_blocks();
+    assert_eq!(shell.all(), ["$ build\nworking\n"]);
+    assert_eq!(shell.screen.top(), Position::default());
+    assert!(shell.screen.selected_block().is_none());
+    // The command still becomes a whole block.
+    shell.write(&format!("done\r\n\x1b]133;D;0\x07{PROMPT}"));
+    assert_eq!(shell.screen.block(0).output(), "working\ndone");
 }

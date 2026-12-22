@@ -64,15 +64,17 @@ impl TerminalView {
         let placed = pinned.or_else(|| self.placed.iter().find(above));
         let nearest = placed.unwrap_or(live);
         let row_in = |block: &Placed| ((y - block.top - BLOCK_PADDING) / row_height).floor();
+        let shown = nearest.first_row
+            + (row_in(nearest).max(0.0) as usize).min(nearest.rows.saturating_sub(1));
+
+        let screen = self.session.screen.lock();
+        let block = screen.block_by_id(nearest.id);
         let spot = Spot {
             block: nearest.id,
-            row: nearest.first_row
-                + (row_in(nearest).max(0.0) as usize).min(nearest.rows.saturating_sub(1)),
+            row: block.map_or(shown, |block| block.row_at(shown)),
             column,
             right_half: x >= columns as f32 || (x > 0.0 && x.fract() >= 0.5),
         };
-
-        let screen = self.session.screen.lock();
         let grid = screen.term.grid();
         let is_live = screen
             .block_by_id(live.id)

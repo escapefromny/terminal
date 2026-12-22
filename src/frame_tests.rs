@@ -272,3 +272,48 @@ fn a_pinned_command_is_captured_as_it_was_shown() {
     screen.scroll_to_top();
     assert_eq!(Frame::capture(&mut screen, viewing).pinned, None);
 }
+
+#[test]
+fn what_was_searched_for_stands_out() {
+    use crate::screen::filter::Filter;
+    use crate::screen::search::Query;
+
+    let output =
+        "\x1b]133;A\x07$ x\r\n\x1b]133;C\x07one\r\ntwo\r\none\r\n\x1b]133;D\x07\x1b]133;A\x07";
+    let mut screen = screen(output);
+    let palette = Palette::solarized_dark();
+    let query = Query {
+        text: "ne".into(),
+        ..Query::default()
+    };
+    screen.set_filter(
+        0,
+        Some(Filter {
+            query: query.clone(),
+            ..Filter::default()
+        }),
+    );
+    let frame = capture_all(&mut screen, true).blocks.remove(0);
+    assert!(frame.filtered);
+    // The hidden line leaves no gap.
+    let shown = [
+        (0, 0, "$ x"),
+        (1, 0, "o"),
+        (1, 1, "ne"),
+        (2, 0, "o"),
+        (2, 1, "ne"),
+    ];
+    assert_eq!(text(&frame), shown);
+    assert_eq!(frame.spans[2].style.color, palette.ansi[3]);
+    assert!(frame.fills.is_empty());
+
+    screen.find(&query, None);
+    let frame = capture_all(&mut screen, true).blocks.remove(0);
+    let fills: Vec<_> = frame
+        .fills
+        .iter()
+        .map(|it| (it.line, it.column, it.color))
+        .collect();
+    assert_eq!(fills, [(1, 1, palette.ansi[9]), (2, 1, palette.ansi[3])]);
+    assert_eq!(frame.spans[2].style.color, palette.background);
+}

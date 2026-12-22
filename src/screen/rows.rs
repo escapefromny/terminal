@@ -10,6 +10,11 @@ const TAB_WIDTH: usize = 8;
 /// A cell, or the gap before one, by row and column.
 pub type Place = (usize, usize);
 
+/// The column a tab moves to.
+pub(super) fn after_tab(column: usize) -> usize {
+    (column / TAB_WIDTH + 1) * TAB_WIDTH
+}
+
 pub fn line(grid: &Grid<Cell>, row: usize) -> Line {
     Line(row as i32 - grid.history_size() as i32)
 }
@@ -75,7 +80,7 @@ pub fn text(grid: &Grid<Cell>, from: Place, to: Place) -> String {
             }
             // A tab is stored once, followed by the blanks it moved over.
             if cell.c == '\t' {
-                tab_until = (column / TAB_WIDTH + 1) * TAB_WIDTH;
+                tab_until = after_tab(column);
             }
             text.push(cell.c);
             text.extend(cell.zerowidth().into_iter().flatten());

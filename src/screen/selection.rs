@@ -119,7 +119,7 @@ impl<L: EventListener> Screen<L> {
             } else {
                 (block.rows.saturating_sub(1), block.grid.columns())
             };
-            parts.push(rows::text(block.grid, from, to));
+            parts.push(block.text_between(from, to));
         }
         Some(parts.join("\n")).filter(|text| !text.is_empty())
     }

@@ -5395,6 +5395,7 @@ dependencies = [
  "gpui_platform",
  "log",
  "polling",
+ "regex",
  "rustix",
 ]
 

@@ -13,14 +13,19 @@ use alacritty_terminal::index::{Column, Line, Point};
 use alacritty_terminal::term::cell::Cell;
 use alacritty_terminal::term::{Config, Term, TermMode};
 
-use crate::marks::Mark;
+use crate::marks::{Mark, Whereabouts};
 
+pub mod filter;
+pub mod find;
 pub mod pinned;
 pub mod rows;
 pub mod scroll;
+pub mod search;
 pub mod selection;
 pub mod viewing;
 
+use filter::Filtered;
+use find::Find;
 use scroll::Scroll;
 use selection::Selection;
 
@@ -43,6 +48,8 @@ pub struct BlockInfo {
     /// The first row after the prompt and command.
     pub output_row: usize,
     pub exit: Option<i32>,
+    /// Where the shell was at the prompt.
+    pub whereabouts: Whereabouts,
 }
 
 impl BlockInfo {
@@ -60,6 +67,7 @@ struct Finished {
     grid: Grid<Cell>,
     rows: usize,
     info: BlockInfo,
+    filtered: Option<Filtered>,
 }
 
 impl Finished {
@@ -69,6 +77,9 @@ impl Finished {
         self.grid.resize(true, lines, columns);
         self.rows = rows::used(&self.grid);
         self.info.output_row = rows::row_after_lines(&self.grid, before_output);
+        if let Some(filtered) = &mut self.filtered {
+            filtered.apply(&self.grid, self.info.output_row, self.rows);
+        }
     }
 }
 
@@ -79,6 +90,8 @@ pub struct Block<'a> {
     pub grid: &'a Grid<Cell>,
     pub rows: usize,
     pub info: &'a BlockInfo,
+    /// What a filter has hidden.
+    pub filtered: Option<&'a Filtered>,
 }
 
 pub struct Screen<L> {
@@ -94,6 +107,7 @@ pub struct Screen<L> {
     scroll: Scroll,
     selection: Option<Selection>,
     selected_block: Option<BlockId>,
+    find: Option<Find>,
     full_screen: bool,
     /// The height of the view and of a row, as of the last frame.
     view: f32,
@@ -117,6 +131,7 @@ impl<L: EventListener> Screen<L> {
             scroll: Scroll::Bottom,
             selection: None,
             selected_block: None,
+            find: None,
             full_screen: false,
             view: 0.0,
             row_height: 1.0,
@@ -139,12 +154,14 @@ impl<L: EventListener> Screen<L> {
                 grid: &block.grid,
                 rows: block.rows,
                 info: &block.info,
+                filtered: block.filtered.as_ref(),
             },
             None => Block {
                 id: self.live_id,
                 grid: self.term.grid(),
                 rows: self.live_rows(),
                 info: &self.live,
+                filtered: None,
             },
         }
     }
@@ -173,9 +190,10 @@ impl<L: EventListener> Screen<L> {
             return;
         }
         match mark {
-            Mark::PromptStart => {
+            Mark::PromptStart(whereabouts) => {
                 self.marked = true;
                 self.finish_block();
+                self.live.whereabouts = whereabouts;
             }
             Mark::CommandStart { command } => {
                 let grid = self.term.grid();
@@ -204,6 +222,13 @@ impl<L: EventListener> Screen<L> {
         }
     }
 
+    /// Forgets every finished block. What is in progress stays.
+    pub fn clear_blocks(&mut self) {
+        self.finished.clear();
+        self.cleared(0);
+        self.find_is_stale();
+    }
+
     fn cleared(&mut self, row: usize) {
         self.cleared_at = (self.live_id, row);
         self.scroll = Scroll::Bottom;
@@ -226,6 +251,7 @@ impl<L: EventListener> Screen<L> {
             self.selection = None;
         }
         self.full_screen = full_screen;
+        self.find_is_stale();
     }
 
     /// Turns the block in progress into a finished one and starts another.
@@ -260,6 +286,7 @@ impl<L: EventListener> Screen<L> {
             grid,
             rows,
             info,
+            filtered: None,
         });
         self.live_id += 1;
         if self.cleared_at.0 == id && self.cleared_at.1 >= rows {

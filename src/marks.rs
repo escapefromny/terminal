@@ -6,10 +6,17 @@
 /// Commands longer than this keep their block but not their text.
 const MAX_OSC: usize = 256 * 1024;
 
+/// Where the shell was when it drew a prompt.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Whereabouts {
+    pub folder: Option<String>,
+    pub branch: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mark {
     /// The shell is about to draw its prompt.
-    PromptStart,
+    PromptStart(Whereabouts),
     /// The shell is about to run a command.
     CommandStart {
         command: Option<String>,
@@ -107,7 +114,21 @@ impl Scanner {
 fn shell_mark(osc: &[u8]) -> Option<Mark> {
     let mut fields = osc.strip_prefix(b"133;")?.split(|&byte| byte == b';');
     match fields.next()? {
-        b"A" => Some(Mark::PromptStart),
+        b"A" => {
+            let mut whereabouts = Whereabouts::default();
+            for field in fields {
+                let value = |name: &[u8]| {
+                    let value = field.strip_prefix(name)?;
+                    (!value.is_empty()).then(|| percent_decode(value))
+                };
+                if let Some(folder) = value(b"cwd=") {
+                    whereabouts.folder = Some(folder);
+                } else if let Some(branch) = value(b"branch=") {
+                    whereabouts.branch = Some(branch);
+                }
+            }
+            Some(Mark::PromptStart(whereabouts))
+        }
         b"C" => {
             let command = fields
                 .find_map(|field| field.strip_prefix(b"cmdline_url="))
@@ -169,6 +190,11 @@ mod tests {
         whole
     }
 
+    const PROMPT: Mark = Mark::PromptStart(Whereabouts {
+        folder: None,
+        branch: None,
+    });
+
     fn started(command: &str) -> Mark {
         Mark::CommandStart {
             command: Some(command.into()),
@@ -177,8 +203,8 @@ mod tests {
 
     #[test]
     fn shell_marks() {
-        assert_eq!(scan("\x1b]133;A\x07"), [Mark::PromptStart]);
-        assert_eq!(scan("\x1b]133;A;k=i\x1b\\"), [Mark::PromptStart]);
+        assert_eq!(scan("\x1b]133;A\x07"), [PROMPT]);
+        assert_eq!(scan("\x1b]133;A;k=i\x1b\\"), [PROMPT]);
         assert_eq!(
             scan("\x1b]133;C;cmdline_url=ls%20-la%0Aecho %C3%A9\x07"),
             [started("ls -la\necho é")]
@@ -193,6 +219,24 @@ mod tests {
                 Mark::CommandEnd { exit: Some(127) },
                 Mark::CommandEnd { exit: None }
             ]
+        );
+    }
+
+    #[test]
+    fn a_prompt_says_where_it_is() {
+        let at = |folder: Option<&str>, branch: Option<&str>| {
+            Mark::PromptStart(Whereabouts {
+                folder: folder.map(str::to_owned),
+                branch: branch.map(str::to_owned),
+            })
+        };
+        assert_eq!(
+            scan("\x1b]133;A;cwd=/a%3Bb/%C3%A9;branch=me/fix\x07"),
+            [at(Some("/a;b/é"), Some("me/fix"))]
+        );
+        assert_eq!(
+            scan("\x1b]133;A;cwd=/tmp;branch=\x07"),
+            [at(Some("/tmp"), None)]
         );
     }
 
@@ -232,9 +276,9 @@ mod tests {
 
     #[test]
     fn an_interrupted_sequence_does_not_hide_the_next() {
-        assert_eq!(scan("\x1b]0;title\x1b]133;A\x07"), [Mark::PromptStart]);
-        assert_eq!(scan("\x1b]0;title\x18\x1b]133;A\x07"), [Mark::PromptStart]);
-        assert_eq!(scan("\x1b[3\x1b]133;A\x07"), [Mark::PromptStart]);
+        assert_eq!(scan("\x1b]0;title\x1b]133;A\x07"), [PROMPT]);
+        assert_eq!(scan("\x1b]0;title\x18\x1b]133;A\x07"), [PROMPT]);
+        assert_eq!(scan("\x1b[3\x1b]133;A\x07"), [PROMPT]);
         assert_eq!(scan("\x1b\x1b\x1b[2J"), [Mark::ScreenCleared]);
     }
 

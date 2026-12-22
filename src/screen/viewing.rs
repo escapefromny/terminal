@@ -4,7 +4,7 @@ use alacritty_terminal::event::EventListener;
 use alacritty_terminal::grid::Dimensions;
 
 use super::scroll::{self, Position, Scroll};
-use super::{BLOCK_PADDING, Block, BlockId, Screen, rows};
+use super::{BLOCK_PADDING, Block, BlockId, Screen};
 
 /// Which way to step from the selected block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,14 +28,14 @@ impl<L: EventListener> Screen<L> {
         {
             block.rewrap(columns);
         }
-        self.block(index).rows as f32 * self.row_height + 2.0 * BLOCK_PADDING
+        self.block(index).shown_rows() as f32 * self.row_height + 2.0 * BLOCK_PADDING
     }
 
     fn lowest(&mut self) -> Position {
         let (id, row) = self.cleared_at;
         let index = self.index_of(id);
         let offset = if row > 0 && self.block(index).id == id {
-            BLOCK_PADDING + row as f32 * self.row_height
+            BLOCK_PADDING + self.block(index).shown_at(row) as f32 * self.row_height
         } else {
             0.0
         };
@@ -67,7 +67,7 @@ impl<L: EventListener> Screen<L> {
         }
     }
 
-    fn scroll_to(&mut self, position: Position) {
+    pub(super) fn scroll_to(&mut self, position: Position) {
         self.scroll = Scroll::At {
             block: self.block(position.index).id,
             offset: position.offset,
@@ -76,7 +76,7 @@ impl<L: EventListener> Screen<L> {
         self.top();
     }
 
-    fn position_after(&mut self, position: Position, distance: f32) -> Position {
+    pub(super) fn position_after(&mut self, position: Position, distance: f32) -> Position {
         scroll::moved(position, distance, self.count(), &mut |index| {
             self.height(index)
         })
@@ -161,13 +161,13 @@ impl<L: EventListener> Screen<L> {
 }
 
 impl Block<'_> {
-    /// What the command printed.
+    /// What the command printed, less anything filtered out.
     pub fn output(&self) -> String {
         if self.info.output_row >= self.rows {
             return String::new();
         }
         let end = (self.rows - 1, self.grid.columns());
-        rows::text(self.grid, (self.info.output_row, 0), end)
+        self.text_between((self.info.output_row, 0), end)
     }
 
     /// The command and what it printed, without the prompt. A block that isn't a command is
@@ -175,7 +175,7 @@ impl Block<'_> {
     pub fn text(&self) -> String {
         let Some(command) = &self.info.command else {
             let end = (self.rows.saturating_sub(1), self.grid.columns());
-            return rows::text(self.grid, (0, 0), end);
+            return self.text_between((0, 0), end);
         };
         let output = self.output();
         if output.is_empty() {

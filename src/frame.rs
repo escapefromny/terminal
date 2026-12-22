@@ -13,6 +13,7 @@ use alacritty_terminal::term::color::Colors;
 use alacritty_terminal::vte::ansi::{Color, CursorShape, NamedColor};
 
 use crate::palette::{Palette, Rgb};
+use crate::screen::search::Match;
 use crate::screen::selection::Selected;
 use crate::screen::{BLOCK_PADDING, Block, BlockId, Screen, rows};
 
@@ -89,6 +90,8 @@ pub struct BlockFrame {
     pub selected: bool,
     /// Whether to separate it from a block above.
     pub divided: bool,
+    /// Whether a filter may be hiding some of it.
+    pub filtered: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -112,6 +115,7 @@ pub struct Viewing<'a> {
 impl Frame {
     pub fn capture<L: EventListener>(screen: &mut Screen<L>, viewing: Viewing) -> Self {
         screen.set_view(viewing.height, viewing.row_height);
+        screen.update_find();
         let (first, mut top) = if screen.is_full_screen() {
             // A full-screen program gets the whole view to itself.
             (screen.count() - 1, 0.0)
@@ -130,23 +134,25 @@ impl Frame {
             let cursor = is_live.then(|| cursor(screen, viewing)).flatten();
             let block = screen.block(index);
             let row_at = |y: f32| ((y - top - BLOCK_PADDING) / viewing.row_height).max(0.0);
-            let visible =
-                row_at(0.0) as usize..(row_at(viewing.height).ceil() as usize).min(block.rows);
+            let visible = row_at(0.0) as usize
+                ..(row_at(viewing.height).ceil() as usize).min(block.shown_rows());
 
             let capture = Capture::new(screen, viewing, cursor);
-            let (fills, spans) = capture.block(block, visible);
+            let highlights = highlights(screen, block, visible.clone());
+            let (fills, spans) = capture.block(block, visible, &highlights);
             blocks.push(BlockFrame {
                 id: block.id,
                 top,
                 height,
                 first_row: 0,
-                rows: block.rows,
+                rows: block.shown_rows(),
                 fills,
                 spans,
                 cursor,
                 failed: block.info.failed(),
                 selected: capture.selected_block == Some(block.id),
                 divided: index > 0 && !screen.is_full_screen(),
+                filtered: block.filtered.is_some(),
             });
             top += height;
         }
@@ -158,6 +164,32 @@ impl Frame {
             pinned: pinned::capture(screen, viewing),
         }
     }
+}
+
+/// What stands out in some of a block's rows. Later ones win.
+fn highlights<L: EventListener>(
+    screen: &Screen<L>,
+    block: Block,
+    visible: Range<usize>,
+) -> Vec<(Match, Highlight)> {
+    if visible.is_empty() {
+        return Vec::new();
+    }
+    let (first, last) = (block.row_at(visible.start), block.row_at(visible.end - 1));
+    let filter = block.filter_matches().iter();
+    let filter = filter.map(|found| (*found, Highlight::Filter));
+    let found = screen.found_in(block.id).map(|(found, current)| {
+        let highlight = if current {
+            Highlight::Current
+        } else {
+            Highlight::Found
+        };
+        (found, highlight)
+    });
+    filter
+        .chain(found)
+        .filter(|(found, _)| found.start.0 <= last && found.end.0 >= first)
+        .collect()
 }
 
 fn cursor<L: EventListener>(screen: &Screen<L>, viewing: Viewing) -> Option<Cursor> {
@@ -181,6 +213,14 @@ fn cursor<L: EventListener>(screen: &Screen<L>, viewing: Viewing) -> Option<Curs
             .palette
             .resolve(Color::Named(NamedColor::Cursor), content.colors),
     })
+}
+
+/// Why some text stands out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Highlight {
+    Filter,
+    Found,
+    Current,
 }
 
 struct Capture<'a> {
@@ -207,15 +247,27 @@ impl<'a> Capture<'a> {
         }
     }
 
-    fn block(&self, block: Block, visible: Range<usize>) -> (Vec<Fill>, Vec<Span>) {
+    /// Draws some of a block's rows, counted as they are shown.
+    fn block(
+        &self,
+        block: Block,
+        visible: Range<usize>,
+        highlights: &[(Match, Highlight)],
+    ) -> (Vec<Fill>, Vec<Span>) {
         let columns = block.grid.columns();
         let background = self.resolve(Color::Named(NamedColor::Background));
         let mut builder = Builder::new(background);
         for line in visible {
-            let row = rows::row(block.grid, line);
+            let index = block.row_at(line);
+            let row = rows::row(block.grid, index);
             let selected = self
                 .selected
-                .map_or(0..0, |selected| selected.columns(block.id, line, columns));
+                .map_or(0..0, |selected| selected.columns(block.id, index, columns));
+            let marked: Vec<_> = highlights
+                .iter()
+                .map(|(found, highlight)| (found.columns(index, columns), *highlight))
+                .filter(|(columns, _)| !columns.is_empty())
+                .collect();
             let cursor = self
                 .cursor
                 .filter(|cursor| cursor.line == line && cursor.shape == CursorShape::Block)
@@ -224,6 +276,20 @@ impl<'a> Capture<'a> {
             for column in 0..columns {
                 let cell = &row[Column(column)];
                 let (mut style, mut fill) = self.style(cell);
+                let highlight = marked.iter().rev().find(|(it, _)| it.contains(&column));
+                match highlight.map(|(_, highlight)| highlight) {
+                    Some(Highlight::Filter) => {
+                        style.color = self.palette.ansi[3];
+                        style.bold = true;
+                    }
+                    Some(Highlight::Found) => {
+                        (style.color, fill) = (background, self.palette.ansi[3]);
+                    }
+                    Some(Highlight::Current) => {
+                        (style.color, fill) = (background, self.palette.ansi[9]);
+                    }
+                    None => {}
+                }
                 if selected.contains(&column) {
                     fill = self.palette.selection;
                 }

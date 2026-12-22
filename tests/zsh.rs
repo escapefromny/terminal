@@ -255,3 +255,35 @@ fn a_shell_inside_the_shell_is_one_block() {
     zsh.wait("the outer prompt", |zsh| zsh.blocks().len() > before);
     assert!(zsh.blocks().pop().unwrap().1.contains("inner"));
 }
+
+#[test]
+fn prompts_say_where_they_are() {
+    let mut zsh = Zsh::start(
+        "whereabouts",
+        &[
+            (".zshrc", "PS1='%% '\n"),
+            ("repo/.git/HEAD", "ref: refs/heads/me/fix-%41\n"),
+            ("repo/a b;c/file", ""),
+            ("repo/.git/worktrees/tree/HEAD", "ref: refs/heads/tree\n"),
+            ("tree/.git", "gitdir: ../repo/.git/worktrees/tree\n"),
+            ("detached/.git/HEAD", "0123456789abcdef\n"),
+            ("reftable/.git/HEAD", "ref: refs/heads/.invalid\n"),
+            ("plain/file", ""),
+        ],
+    );
+    let home = zsh.home.canonicalize().unwrap().display().to_string();
+    for (folder, branch) in [
+        ("repo", Some("me/fix-%41")),
+        ("repo/a b;c", Some("me/fix-%41")),
+        ("tree", Some("tree")),
+        ("detached", None),
+        ("reftable", None),
+        ("plain", None),
+    ] {
+        assert_eq!(zsh.run(&format!("cd -P '{home}/{folder}'")).1, Some(0));
+        let screen = zsh.session.screen.lock();
+        let whereabouts = &screen.block(screen.count() - 1).info.whereabouts;
+        assert_eq!(whereabouts.folder, Some(format!("{home}/{folder}")));
+        assert_eq!(whereabouts.branch.as_deref(), branch, "{folder}");
+    }
+}
