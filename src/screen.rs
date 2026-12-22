@@ -15,6 +15,7 @@ use alacritty_terminal::term::{Config, Term, TermMode};
 
 use crate::marks::Mark;
 
+pub mod pinned;
 pub mod rows;
 pub mod scroll;
 pub mod selection;

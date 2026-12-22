@@ -17,6 +17,7 @@ use crate::screen::selection::Selected;
 use crate::screen::{BLOCK_PADDING, Block, BlockId, Screen, rows};
 
 mod builder;
+mod pinned;
 
 use builder::Builder;
 
@@ -42,8 +43,9 @@ impl TextStyle {
     }
 }
 
-/// Text to draw starting at a cell. Lines count from the top of the block. ASCII is grouped; anything else gets a span per character, so
-/// a glyph from a fallback font can never push its neighbors off the grid.
+/// Text to draw starting at a cell. Lines count from the top of what is drawn. ASCII is grouped;
+/// anything else gets a span per character, so a glyph from a fallback font can never push its
+/// neighbors off the grid.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Span {
     pub line: usize,
@@ -77,6 +79,8 @@ pub struct BlockFrame {
     /// From the top of the view, and negative if the block starts above it.
     pub top: f32,
     pub height: f32,
+    /// The row its lines count from, which is the first except in a pinned command.
+    pub first_row: usize,
     pub rows: usize,
     pub fills: Vec<Fill>,
     pub spans: Vec<Span>,
@@ -91,6 +95,8 @@ pub struct BlockFrame {
 pub struct Frame {
     pub background: Rgb,
     pub blocks: Vec<BlockFrame>,
+    /// The command whose output is at the top of the view, to draw over it.
+    pub pinned: Option<BlockFrame>,
 }
 
 /// How to show a screen.
@@ -106,8 +112,6 @@ pub struct Viewing<'a> {
 impl Frame {
     pub fn capture<L: EventListener>(screen: &mut Screen<L>, viewing: Viewing) -> Self {
         screen.set_view(viewing.height, viewing.row_height);
-        let selected = screen.selected();
-        let selected_block = screen.selected_block().map(|block| block.id);
         let (first, mut top) = if screen.is_full_screen() {
             // A full-screen program gets the whole view to itself.
             (screen.count() - 1, 0.0)
@@ -129,23 +133,19 @@ impl Frame {
             let visible =
                 row_at(0.0) as usize..(row_at(viewing.height).ceil() as usize).min(block.rows);
 
-            let capture = Capture {
-                palette: viewing.palette,
-                overrides: screen.term.colors(),
-                selected,
-                cursor,
-            };
+            let capture = Capture::new(screen, viewing, cursor);
             let (fills, spans) = capture.block(block, visible);
             blocks.push(BlockFrame {
                 id: block.id,
                 top,
                 height,
+                first_row: 0,
                 rows: block.rows,
                 fills,
                 spans,
                 cursor,
                 failed: block.info.failed(),
-                selected: selected_block == Some(block.id),
+                selected: capture.selected_block == Some(block.id),
                 divided: index > 0 && !screen.is_full_screen(),
             });
             top += height;
@@ -155,6 +155,7 @@ impl Frame {
         Self {
             background: viewing.palette.resolve(background, screen.term.colors()),
             blocks,
+            pinned: pinned::capture(screen, viewing),
         }
     }
 }
@@ -187,10 +188,25 @@ struct Capture<'a> {
     /// Colors the program has redefined.
     overrides: &'a Colors,
     selected: Option<Selected>,
+    selected_block: Option<BlockId>,
     cursor: Option<Cursor>,
 }
 
-impl Capture<'_> {
+impl<'a> Capture<'a> {
+    fn new<L: EventListener>(
+        screen: &'a Screen<L>,
+        viewing: Viewing<'a>,
+        cursor: Option<Cursor>,
+    ) -> Self {
+        Self {
+            palette: viewing.palette,
+            overrides: screen.term.colors(),
+            selected: screen.selected(),
+            selected_block: screen.selected_block().map(|block| block.id),
+            cursor,
+        }
+    }
+
     fn block(&self, block: Block, visible: Range<usize>) -> (Vec<Fill>, Vec<Span>) {
         let columns = block.grid.columns();
         let background = self.resolve(Color::Named(NamedColor::Background));

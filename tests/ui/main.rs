@@ -2,6 +2,7 @@
 
 mod blocks;
 mod control_c;
+mod pinned;
 mod tab_bar;
 mod tab_strip;
 mod terminal_view;

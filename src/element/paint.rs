@@ -8,6 +8,7 @@ use gpui::{
 
 use super::GridLayout;
 use crate::frame::{BlockFrame, Cursor};
+use crate::glyphs;
 use crate::palette::Palette;
 
 /// Everything about a block except its text: selection, failure and the line above it.
@@ -47,6 +48,57 @@ pub(super) fn surroundings(
         let stripe = Bounds::new(area.origin, size(px(3.0), bottom - area.top()));
         window.paint_quad(fill(stripe, Hsla::from(palette.ansi[1])));
     }
+}
+
+/// Covers what is under a pinned command and sets it apart from the output below.
+pub(super) fn behind_pinned(
+    block: &BlockFrame,
+    layout: GridLayout,
+    background: Hsla,
+    palette: &Palette,
+    window: &mut Window,
+) {
+    let view = layout.bounds;
+    let area = Bounds::new(
+        point(view.left(), view.top() + px(block.top)),
+        size(view.size.width, px(block.height)),
+    );
+    window.paint_quad(fill(area, background));
+    surroundings(block, layout, Corners::default(), palette, window);
+    if !block.selected {
+        let origin = point(area.left(), area.bottom() - px(1.0));
+        let line = Bounds::new(origin, size(area.size.width, px(1.0)));
+        window.paint_quad(fill(line, Hsla::from(palette.selection)));
+    }
+}
+
+/// Paints a block's text, returning where its cursor is.
+pub(super) fn contents(
+    block: &BlockFrame,
+    lines: &[ShapedLine],
+    layout: GridLayout,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Bounds<Pixels>> {
+    for area in &block.fills {
+        let cells = layout.cells(block.top, area.line, area.column, area.columns);
+        window.paint_quad(fill(cells, Hsla::from(area.color)));
+    }
+    let cursor_bounds = block.cursor.map(|shown| {
+        let cells = layout.cells(block.top, shown.line, shown.column, shown.columns);
+        cursor(shown, cells, window);
+        cells
+    });
+    for (span, shaped) in block.spans.iter().zip(lines) {
+        let cell = layout.cells(block.top, span.line, span.column, 1);
+        let color = Hsla::from(span.style.color);
+        let symbol = span.text.chars().next();
+        if symbol.is_some_and(|symbol| glyphs::paint(symbol, cell, color, window)) {
+            continue;
+        }
+        line(shaped, cell.origin, layout.cell.height, window, cx);
+    }
+    cursor_bounds
 }
 
 pub(super) fn line(

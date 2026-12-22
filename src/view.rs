@@ -62,7 +62,11 @@ pub struct TerminalView {
     layout: Option<GridLayout>,
     /// The blocks in view, for finding what the mouse is over.
     placed: Vec<Placed>,
+    /// The command drawn over the first of them.
+    pinned: Option<Placed>,
     selecting: bool,
+    /// Whether the mouse went down on the pinned command.
+    pressed_pinned: bool,
     /// The block that was selected when the mouse went down.
     click_block: Option<BlockId>,
     /// Scrolling that hasn't added up to a whole line yet.
@@ -112,7 +116,9 @@ impl TerminalView {
             composing: String::new(),
             layout: None,
             placed: Vec::new(),
+            pinned: None,
             selecting: false,
+            pressed_pinned: false,
             click_block: None,
             scroll_remainder: 0.0,
             reported_cell: None,
@@ -152,6 +158,7 @@ impl TerminalView {
         };
         let frame = Frame::capture(&mut self.session.screen.lock(), viewing);
         self.placed = frame.blocks.iter().map(Placed::from).collect();
+        self.pinned = frame.pinned.as_ref().map(Placed::from);
         frame
     }
 

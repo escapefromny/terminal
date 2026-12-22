@@ -9,7 +9,6 @@ use gpui::{
 };
 
 use crate::frame::{BlockFrame, Frame, TextStyle, Underline};
-use crate::glyphs;
 use crate::screen::BLOCK_PADDING;
 use crate::session::GridSize;
 use crate::text_input::TerminalInput;
@@ -89,6 +88,7 @@ pub struct Prepared {
     frame: Frame,
     /// One per span of each block, in order.
     lines: Vec<Vec<ShapedLine>>,
+    pinned_lines: Vec<ShapedLine>,
     composing: Option<ShapedLine>,
     hitbox: Hitbox,
 }
@@ -146,9 +146,10 @@ impl Element for TerminalElement {
             let spans = block.spans.iter();
             spans
                 .map(|span| shape(span.text.clone(), &span.style))
-                .collect()
+                .collect::<Vec<_>>()
         };
         let lines = frame.blocks.iter().map(shape_block).collect();
+        let pinned_lines = frame.pinned.as_ref().map(shape_block).unwrap_or_default();
         let composing = (!composing.is_empty()).then(|| {
             let color: Hsla = self.view.read(cx).palette().foreground.into();
             let run = TextRun {
@@ -172,6 +173,7 @@ impl Element for TerminalElement {
             layout,
             frame,
             lines,
+            pinned_lines,
             composing,
             hitbox: window.insert_hitbox(bounds, HitboxBehavior::Normal),
         }
@@ -202,29 +204,16 @@ impl Element for TerminalElement {
             window.paint_quad(fill(bounds, background).corner_radii(corners));
             for (block, lines) in prepared.frame.blocks.iter().zip(&prepared.lines) {
                 paint::surroundings(block, layout, corners, &palette, window);
-                for area in &block.fills {
-                    let cells = layout.cells(block.top, area.line, area.column, area.columns);
-                    window.paint_quad(fill(cells, Hsla::from(area.color)));
-                }
-                if let Some(cursor) = block.cursor {
-                    let cells = layout.cells(block.top, cursor.line, cursor.column, cursor.columns);
-                    paint::cursor(cursor, cells, window);
-                    cursor_bounds = Some(cells);
-                }
-                for (span, line) in block.spans.iter().zip(lines) {
-                    let cell = layout.cells(block.top, span.line, span.column, 1);
-                    let color = Hsla::from(span.style.color);
-                    let symbol = span.text.chars().next();
-                    if symbol.is_some_and(|symbol| glyphs::paint(symbol, cell, color, window)) {
-                        continue;
-                    }
-                    paint::line(line, cell.origin, layout.cell.height, window, cx);
-                }
+                cursor_bounds = paint::contents(block, lines, layout, window, cx).or(cursor_bounds);
             }
             if let (Some(line), Some(cells)) = (&prepared.composing, cursor_bounds) {
                 let area = Bounds::new(cells.origin, size(line.width(), layout.cell.height));
                 window.paint_quad(fill(area, Hsla::from(prepared.frame.background)));
                 paint::line(line, cells.origin, layout.cell.height, window, cx);
+            }
+            if let Some(block) = &prepared.frame.pinned {
+                paint::behind_pinned(block, layout, background, &palette, window);
+                paint::contents(block, &prepared.pinned_lines, layout, window, cx);
             }
         });
 

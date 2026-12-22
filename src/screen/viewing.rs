@@ -90,8 +90,10 @@ impl<L: EventListener> Screen<L> {
     }
 
     pub fn scroll_page(&mut self, pages: f32) {
-        // Keep a couple of rows from the last page for context.
-        let page = (self.view - 2.0 * self.row_height).max(self.row_height);
+        // Keep a couple of rows from the last page for context, in the clear below a pinned command.
+        let index = self.top().index;
+        let covered = self.pinned_height(index);
+        let page = (self.view - covered - 2.0 * self.row_height).max(self.row_height);
         self.scroll_by(pages * page);
     }
 

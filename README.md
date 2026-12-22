@@ -25,6 +25,10 @@ terminal. Full-screen programs get the whole pane.
 | Cmd-Option-C | Ctrl-Alt-O | Copy only its output |
 | Escape | Escape | Let go |
 
+While you read a long output, its prompt and command stay pinned at the top. They act like the
+original: click to select the block, drag to select text. A command that is still running is pinned
+only once you scroll up, so nothing covers a program that draws its own screen.
+
 ## Ctrl-C
 
 Ctrl-C copies if text or a block is selected, and lets go of it, so a second press interrupts.

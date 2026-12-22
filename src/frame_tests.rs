@@ -236,3 +236,39 @@ fn a_program_can_change_the_background() {
     assert_eq!(frame.background, Rgb::hex(0x102030));
     assert!(frame.blocks[0].fills.is_empty());
 }
+
+#[test]
+fn a_pinned_command_is_captured_as_it_was_shown() {
+    let rows: String = (0..30).map(|row| format!("{row}\r\n")).collect();
+    // A blank line, then the prompt, as many are drawn.
+    let output = format!(
+        "\x1b]133;A\x07\r\n\x1b[31m$\x1b[0m seq\r\n\x1b]133;C;cmdline_url=seq\x07{rows}\x1b]133;D;1\x07\x1b]133;A\x07$ "
+    );
+    let mut screen = screen(&output);
+    let viewing = Viewing {
+        palette: &Palette::solarized_dark(),
+        focused: true,
+        height: 10.0 * ROW,
+        row_height: ROW,
+    };
+    let frame = Frame::capture(&mut screen, viewing);
+    let pinned = frame.pinned.unwrap();
+    assert_eq!(text(&pinned), [(0, 0, "$"), (0, 2, "seq")]);
+    assert_eq!(pinned.spans[0].style.color, viewing.palette.ansi[1]);
+    assert_eq!((pinned.first_row, pinned.rows), (1, 1));
+    assert_eq!(
+        (pinned.top, pinned.height),
+        (0.0, ROW + 2.0 * BLOCK_PADDING)
+    );
+    assert!(pinned.failed && !pinned.selected && pinned.cursor.is_none());
+
+    screen.toggle_block(0);
+    assert!(
+        Frame::capture(&mut screen, viewing)
+            .pinned
+            .unwrap()
+            .selected
+    );
+    screen.scroll_to_top();
+    assert_eq!(Frame::capture(&mut screen, viewing).pinned, None);
+}

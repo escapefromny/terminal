@@ -19,6 +19,7 @@ pub struct Placed {
     id: BlockId,
     top: f32,
     height: f32,
+    first_row: usize,
     rows: usize,
 }
 
@@ -28,6 +29,7 @@ impl From<&BlockFrame> for Placed {
             id: block.id,
             top: block.top,
             height: block.height,
+            first_row: block.first_row,
             rows: block.rows,
         }
     }
@@ -42,10 +44,13 @@ struct Hit {
     /// The nearest cell of the running program's own screen, by line and column, or `None` over
     /// what has scrolled out of it.
     program: Option<(usize, usize)>,
+    /// Whether this is on the pinned command rather than what it covers.
+    pinned: bool,
 }
 
 impl TerminalView {
-    fn hit(&self, position: Point<Pixels>) -> Option<Hit> {
+    /// Finds what is at a position, either on the pinned command or as if it weren't there.
+    fn hit(&self, position: Point<Pixels>, with_pinned: bool) -> Option<Hit> {
         let layout = self.layout?;
         let columns = self.session.size().columns;
         let x = (position.x - layout.bounds.left() - PADDING) / layout.cell.width;
@@ -54,12 +59,15 @@ impl TerminalView {
         let column = (x.max(0.0) as usize).min(columns - 1);
 
         let live = self.placed.last()?;
-        let placed = self.placed.iter().find(|it| y < it.top + it.height);
+        let above = |it: &&Placed| y < it.top + it.height;
+        let pinned = self.pinned.as_ref().filter(|_| with_pinned).filter(above);
+        let placed = pinned.or_else(|| self.placed.iter().find(above));
         let nearest = placed.unwrap_or(live);
         let row_in = |block: &Placed| ((y - block.top - BLOCK_PADDING) / row_height).floor();
         let spot = Spot {
             block: nearest.id,
-            row: (row_in(nearest).max(0.0) as usize).min(nearest.rows.saturating_sub(1)),
+            row: nearest.first_row
+                + (row_in(nearest).max(0.0) as usize).min(nearest.rows.saturating_sub(1)),
             column,
             right_half: x >= columns as f32 || (x > 0.0 && x.fract() >= 0.5),
         };
@@ -70,12 +78,13 @@ impl TerminalView {
             .block_by_id(live.id)
             .is_some_and(|block| std::ptr::eq(block.grid, grid));
         let line = row_in(live) as i64 - grid.history_size() as i64;
-        let program =
-            (is_live && line >= 0).then(|| ((line as usize).min(grid.screen_lines() - 1), column));
+        let program = (is_live && line >= 0 && pinned.is_none())
+            .then(|| ((line as usize).min(grid.screen_lines() - 1), column));
         Some(Hit {
             spot,
             block: placed.filter(|it| y >= it.top).map(|it| it.id),
             program,
+            pinned: pinned.is_some(),
         })
     }
 
@@ -99,7 +108,7 @@ impl TerminalView {
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.focus_handle, cx);
-        let Some(hit) = self.hit(event.position) else {
+        let Some(hit) = self.hit(event.position, true) else {
             return;
         };
         let action = MouseAction::Press(event.button);
@@ -121,6 +130,7 @@ impl TerminalView {
         }
         drop(screen);
         self.selecting = true;
+        self.pressed_pinned = hit.pinned;
         cx.notify();
     }
 
@@ -129,19 +139,22 @@ impl TerminalView {
             // Dragging past an edge pulls more into view.
             if let Some(layout) = self.layout {
                 let row = f32::from(layout.cell.height);
+                // The pinned command counts as an edge, since what it covers is out of view too.
+                let covered = self.pinned.filter(|_| !self.pressed_pinned);
+                let covered = covered.map_or(0.0, |it| it.top + it.height);
                 let mut screen = self.session.screen.lock();
-                if event.position.y < layout.bounds.top() {
+                if event.position.y < layout.bounds.top() + px(covered) {
                     screen.scroll_by(-row);
                 } else if event.position.y > layout.bounds.bottom() {
                     screen.scroll_by(row);
                 }
             }
-            if let Some(hit) = self.hit(event.position) {
+            if let Some(hit) = self.hit(event.position, self.pressed_pinned) {
                 self.session.screen.lock().extend_selection(hit.spot);
             }
             cx.notify();
         } else if hovered
-            && let Some(hit) = self.hit(event.position)
+            && let Some(hit) = self.hit(event.position, true)
             && self.reported_cell != hit.program
         {
             self.reported_cell = hit.program;
@@ -151,7 +164,7 @@ impl TerminalView {
     }
 
     pub fn mouse_up(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
-        let hit = self.hit(event.position);
+        let hit = self.hit(event.position, !self.selecting || self.pressed_pinned);
         if !self.selecting {
             let program = hit.and_then(|hit| hit.program);
             self.report(MouseAction::Release(event.button), program, event.modifiers);
@@ -178,7 +191,7 @@ impl TerminalView {
     }
 
     pub fn scroll(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
-        let (Some(layout), Some(hit)) = (self.layout, self.hit(event.position)) else {
+        let (Some(layout), Some(hit)) = (self.layout, self.hit(event.position, true)) else {
             return;
         };
         let distance = event.delta.pixel_delta(layout.cell.height).y;

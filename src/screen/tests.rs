@@ -7,6 +7,9 @@ use super::*;
 use crate::feed::Feed;
 use crate::session::GridSize;
 
+#[path = "pinned_tests.rs"]
+mod pinned;
+
 const PROMPT: &str = "\x1b]133;A\x07$ ";
 const ROW: f32 = 10.0;
 
