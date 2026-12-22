@@ -4,15 +4,14 @@ use std::time::Instant;
 
 use gpui::{
     AnyElement, Context, Div, ElementId, Hsla, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Pixels, Stateful, Styled, Window, div, linear_color_stop, linear_gradient,
-    prelude::*, px,
+    ParentElement, Stateful, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*,
+    px,
 };
 
 use super::{Tab, Workspace, dragging};
-use crate::tab_strip::{MAX_TAB_WIDTH, MIN_TAB_WIDTH};
+use crate::tab_strip::{ARROW_WIDTH, End, MAX_TAB_WIDTH, MIN_TAB_WIDTH};
+use crate::tab_title;
 use crate::title_bar::{self, Ends};
-
-const FADE_WIDTH: Pixels = px(24.0);
 
 impl Workspace {
     pub(super) fn render_tab_bar(
@@ -84,9 +83,9 @@ impl Workspace {
                             .track_scroll(&self.strip_scroll)
                             .children(tabs),
                     )
-                    .when(hidden.left, |strip| strip.child(self.fade(90.0).left_0()))
+                    .when(hidden.left, |strip| strip.child(self.arrow(End::Left, cx)))
                     .when(hidden.right, |strip| {
-                        strip.child(self.fade(270.0).right_0())
+                        strip.child(self.arrow(End::Right, cx))
                     }),
             )
             .child(
@@ -151,6 +150,8 @@ impl Workspace {
         // Follows the tab when it moves, so it keeps its hover state.
         let id = tab.view.entity_id();
         let group = format!("tab-{id}");
+        let title = tab.view.read(cx).title();
+        let label = tab_title::label(&title, &self.user, &self.host).to_owned();
 
         div()
             .id(("tab", id))
@@ -179,13 +180,7 @@ impl Workspace {
                     workspace.close_tab(index, window, cx);
                 }),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(tab.view.read(cx).title()),
-            )
+            .child(div().flex_1().min_w_0().truncate().child(label))
             .child(
                 self.bar_button(("close-tab", id), "×")
                     .debug_selector(|| format!("close-tab-{index}"))
@@ -198,21 +193,62 @@ impl Workspace {
                         workspace.close_tab(index, window, cx);
                     })),
             )
+            // The active tab's background already sets it apart from its neighbors.
+            .when(!active && index + 1 != self.tabs.active_index(), |tab| {
+                tab.child(
+                    div()
+                        .absolute()
+                        .right_0()
+                        .top(px(11.0))
+                        .w(px(1.0))
+                        .h(px(16.0))
+                        .bg(Hsla::from(self.palette.selection)),
+                )
+            })
     }
 
-    /// Marks an end of the strip that has more tabs, darkest at the edge it is drawn from.
-    fn fade(&self, angle: f32) -> Div {
+    /// Marks an end of the strip that has more tabs, and pages toward them.
+    fn arrow(&self, end: End, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let bar = Hsla::from(self.palette.bar);
+        let (name, symbol, angle) = match end {
+            End::Left => ("more-left", "‹", 90.0),
+            End::Right => ("more-right", "›", 270.0),
+        };
+        let hover = Hsla::from(self.palette.ansi[14]);
         div()
+            .id(name)
+            .debug_selector(|| name.into())
             .absolute()
             .top_0()
+            .map(|arrow| match end {
+                End::Left => arrow.left_0(),
+                End::Right => arrow.right_0(),
+            })
+            .flex()
+            .items_center()
+            .justify_center()
+            .w(ARROW_WIDTH)
             .h_full()
-            .w(FADE_WIDTH)
+            // Solid behind the arrow, then fading over the tab that passes beneath it.
             .bg(linear_gradient(
                 angle,
-                linear_color_stop(bar, 0.0),
+                linear_color_stop(bar, 0.7),
                 linear_color_stop(bar.opacity(0.0), 1.0),
             ))
+            .text_size(px(16.0))
+            .text_color(Hsla::from(self.palette.muted))
+            .hover(move |style| style.text_color(hover))
+            // Block the tab underneath, but let the wheel through to the strip.
+            .block_mouse_except_scroll()
+            .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation();
+            })
+            .on_click(cx.listener(move |workspace, _, _, cx| {
+                workspace.scroll_strip(workspace.strip().scroll_page(end));
+                cx.notify();
+            }))
+            .child(symbol)
     }
 
     fn bar_button(&self, id: impl Into<ElementId>, label: &'static str) -> Stateful<Div> {

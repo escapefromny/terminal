@@ -6,8 +6,8 @@ use gpui::{Bounds, Pixels, px};
 pub const MAX_TAB_WIDTH: Pixels = px(220.0);
 pub const MIN_TAB_WIDTH: Pixels = px(120.0);
 
-/// How much of the next tab shows beside one that was scrolled into view.
-const PEEK: Pixels = px(28.0);
+/// The arrow over an end of the strip that has more tabs. Tabs scrolled into view stay clear of it.
+pub const ARROW_WIDTH: Pixels = px(28.0);
 
 /// Dragging a tab this close to an end of the strip scrolls it.
 const SCROLL_EDGE: Pixels = px(32.0);
@@ -68,10 +68,10 @@ impl TabStrip {
         scroll.max(self.furthest_scroll()).min(px(0.0))
     }
 
-    /// The least scrolling that shows a whole tab and a bit of its neighbors.
+    /// The least scrolling that shows a whole tab, clear of the arrows.
     pub fn scroll_to_show(&self, slot: usize) -> Pixels {
-        let left = self.slot_left(slot) - PEEK;
-        let right = self.slot_left(slot + 1) + PEEK;
+        let left = self.slot_left(slot) - ARROW_WIDTH;
+        let right = self.slot_left(slot + 1) + ARROW_WIDTH;
         let scroll = if left + self.scroll < px(0.0) {
             -left
         } else if right + self.scroll > self.visible_width {
@@ -96,6 +96,15 @@ impl TabStrip {
         }
     }
 
+    /// The scroll after paging toward one end, keeping one tab from the last page.
+    pub fn scroll_page(&self, toward: End) -> Pixels {
+        let page = (self.visible_width - ARROW_WIDTH * 2.0 - self.tab_width).max(self.tab_width);
+        self.clamp_scroll(match toward {
+            End::Left => self.scroll + page,
+            End::Right => self.scroll - page,
+        })
+    }
+
     /// Which ends have tabs out of sight.
     pub fn hidden(&self) -> Hidden {
         // Layout rounds to device pixels, so less than one doesn't count.
@@ -105,6 +114,12 @@ impl TabStrip {
             right: self.scroll > self.furthest_scroll() + slack,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    Left,
+    Right,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -164,10 +179,10 @@ mod tests {
         // Already in view.
         assert_eq!(strip(10, 0.0).scroll_to_show(2), px(0.0));
         assert_eq!(strip(10, -240.0).scroll_to_show(4), px(-240.0));
-        // Off either end, leaving a neighbor peeking in.
+        // Off either end, leaving room for the arrow.
         assert_eq!(strip(10, 0.0).scroll_to_show(6), px(-268.0));
         assert_eq!(strip(10, -600.0).scroll_to_show(3), px(-332.0));
-        // The first and last have no neighbor to show.
+        // The first and last have no arrow beside them.
         assert_eq!(strip(10, -600.0).scroll_to_show(0), px(0.0));
         assert_eq!(strip(10, 0.0).scroll_to_show(9), px(-600.0));
     }
@@ -187,6 +202,16 @@ mod tests {
         assert_eq!(strip(10, 0.0).hidden(), hidden(false, true));
         assert_eq!(strip(10, -300.0).hidden(), hidden(true, true));
         assert_eq!(strip(10, -600.0).hidden(), hidden(true, false));
+    }
+
+    #[test]
+    fn paging_stops_at_the_ends() {
+        // A page is 600, less two arrows and a tab.
+        assert_eq!(strip(20, 0.0).scroll_page(End::Right), px(-424.0));
+        assert_eq!(strip(20, -500.0).scroll_page(End::Left), px(-76.0));
+        assert_eq!(strip(20, -76.0).scroll_page(End::Left), px(0.0));
+        assert_eq!(strip(20, -1700.0).scroll_page(End::Right), px(-1800.0));
+        assert_eq!(strip(3, 0.0).scroll_page(End::Right), px(0.0));
     }
 
     #[test]

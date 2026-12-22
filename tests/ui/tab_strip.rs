@@ -81,3 +81,29 @@ fn a_tab_can_be_dragged_past_what_is_visible(cx: &mut TestAppContext) {
     cx.update(|window, _| window.refresh());
     assert_in_view("tab-11", cx);
 }
+
+#[gpui::test]
+fn arrows_page_through_hidden_tabs(cx: &mut TestAppContext) {
+    let (workspace, cx) = open("sleep 60", cx);
+    assert!(cx.debug_bounds("more-left").is_none() && cx.debug_bounds("more-right").is_none());
+
+    crowd(12, cx);
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("more-left").is_some() && cx.debug_bounds("more-right").is_none());
+
+    let before = cx.debug_bounds("tab-11").unwrap().left();
+    let arrow = center("more-left", cx);
+    cx.simulate_click(arrow, Modifiers::default());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("tab-11").unwrap().left() > before);
+    assert!(cx.debug_bounds("more-right").is_some());
+    // The tab beneath the arrow was not clicked.
+    assert_eq!(state(&workspace, cx), (12, 11));
+
+    // A tab that gets shown is clear of both arrows.
+    cx.dispatch_action(SelectTab(4));
+    cx.run_until_parked();
+    let tab = cx.debug_bounds("tab-4").unwrap();
+    assert!(tab.left() >= cx.debug_bounds("more-left").unwrap().right());
+    assert!(tab.right() <= cx.debug_bounds("more-right").unwrap().left());
+}

@@ -20,7 +20,7 @@ impl Workspace {
         )
     }
 
-    fn scroll_strip(&self, scroll: Pixels) {
+    pub(super) fn scroll_strip(&self, scroll: Pixels) {
         self.strip_scroll.set_offset(point(scroll, px(0.0)));
     }
 

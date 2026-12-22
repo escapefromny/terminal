@@ -15,6 +15,7 @@ use crate::element::{cell_size, grid_size};
 use crate::palette::Palette;
 use crate::session::{GridSize, SessionOptions};
 use crate::tab_drag::{BarDrag, Slide};
+use crate::tab_title;
 use crate::tabs::TabList;
 use crate::title_bar::{self, ButtonSource};
 use crate::view::{PADDING, TerminalEvent, TerminalView};
@@ -43,6 +44,8 @@ pub struct Workspace {
     palette: Arc<Palette>,
     options: SessionOptions,
     button_source: ButtonSource,
+    user: String,
+    host: String,
     drag: BarDrag<EntityId>,
     /// The visible part of the tab strip, as last drawn.
     strip_bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -64,6 +67,8 @@ impl Workspace {
             palette: Arc::new(Palette::solarized_dark()),
             options,
             button_source,
+            user: std::env::var("USER").unwrap_or_default(),
+            host: tab_title::host(),
             drag: BarDrag::default(),
             strip_bounds: Rc::default(),
             strip_scroll: ScrollHandle::new(),
