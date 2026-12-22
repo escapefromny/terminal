@@ -4,14 +4,15 @@ use std::time::Instant;
 
 use gpui::{
     AnyElement, Context, Div, ElementId, Hsla, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Pixels, Stateful, Styled, Window, div, prelude::*, px,
+    ParentElement, Pixels, Stateful, Styled, Window, div, linear_color_stop, linear_gradient,
+    prelude::*, px,
 };
 
 use super::{Tab, Workspace, dragging};
-use crate::tab_drag::TabStrip;
+use crate::tab_strip::{MAX_TAB_WIDTH, MIN_TAB_WIDTH};
 use crate::title_bar::{self, Ends};
 
-const TAB_WIDTH: Pixels = px(220.0);
+const FADE_WIDTH: Pixels = px(24.0);
 
 impl Workspace {
     pub(super) fn render_tab_bar(
@@ -25,7 +26,9 @@ impl Workspace {
         let window_buttons =
             |side: &[_]| title_bar::buttons(side, active, idle, |window, _| window.remove_window());
         let tabs = self.render_tabs(window, cx);
-        let (strip, count) = (self.strip.clone(), self.tabs.len());
+        let hidden = self.strip().hidden();
+        let strip_bounds = self.strip_bounds.clone();
+        let workspace = cx.entity();
 
         div()
             .id("tab-bar")
@@ -49,23 +52,42 @@ impl Workspace {
             .child(grab_area("grab-start").flex_none().w(ends.reserved))
             .child(
                 div()
+                    .relative()
                     .flex()
                     .h_full()
                     .min_w_0()
-                    .on_children_prepainted(move |bounds, _, _| {
-                        if let Some(bounds) = bounds.first() {
-                            strip.set(TabStrip::new(*bounds, count));
+                    .on_children_prepainted(move |bounds, window, cx| {
+                        let Some(&bounds) = bounds.first() else {
+                            return;
+                        };
+                        let previous = strip_bounds.replace(bounds);
+                        if previous.size.width != bounds.size.width {
+                            // Less room may have pushed the active tab out of sight.
+                            let workspace = workspace.clone();
+                            window.defer(cx, move |_, cx| {
+                                workspace.update(cx, |workspace, cx| {
+                                    workspace.show_active_tab();
+                                    cx.notify();
+                                });
+                            });
                         }
                     })
                     .child(
                         div()
+                            .id("tab-strip")
+                            .debug_selector(|| "tab-strip".into())
                             .relative()
                             .flex()
                             .h_full()
                             .min_w_0()
-                            .overflow_hidden()
+                            .overflow_x_scroll()
+                            .track_scroll(&self.strip_scroll)
                             .children(tabs),
-                    ),
+                    )
+                    .when(hidden.left, |strip| strip.child(self.fade(90.0).left_0()))
+                    .when(hidden.right, |strip| {
+                        strip.child(self.fade(270.0).right_0())
+                    }),
             )
             .child(
                 div().flex_none().px_1().child(
@@ -88,7 +110,7 @@ impl Workspace {
     /// Tabs in their slots, except that one being dragged leaves a gap and is drawn last, over
     /// the others.
     fn render_tabs(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let strip = self.strip.get();
+        let strip = self.strip();
         let now = Instant::now();
         let floating = self.drag.floating(strip);
         let mut on_top = None;
@@ -98,14 +120,18 @@ impl Workspace {
         for (index, tab) in self.tabs.iter().enumerate() {
             let element = self.render_tab(index, tab, cx);
             if let Some((_, left)) = floating.filter(|(id, _)| *id == tab.view.entity_id()) {
-                tabs.push(div().w(TAB_WIDTH).min_w_0().h_full().into_any_element());
-                on_top = Some(element.absolute().left(left).w(strip.tab_width));
+                tabs.push(slot().into_any_element());
+                on_top = Some(element.absolute().h_full().left(left).w(strip.tab_width));
                 continue;
             }
             let offset = tab.slide.and_then(|slide| slide.offset(now));
             sliding |= offset.is_some();
-            let element = element.relative().left(offset.unwrap_or_default());
-            tabs.push(element.into_any_element());
+            // The tab moves inside its slot. Moving the slot would change how far the strip scrolls.
+            let element = element
+                .absolute()
+                .size_full()
+                .left(offset.unwrap_or_default());
+            tabs.push(slot().relative().child(element).into_any_element());
         }
         tabs.extend(on_top.map(IntoElement::into_any_element));
 
@@ -131,9 +157,6 @@ impl Workspace {
             .debug_selector(|| format!("tab-{index}"))
             .group(group.clone())
             .flex()
-            .w(TAB_WIDTH)
-            .min_w_0()
-            .h_full()
             .items_center()
             .gap_1()
             .pl_3()
@@ -177,6 +200,21 @@ impl Workspace {
             )
     }
 
+    /// Marks an end of the strip that has more tabs, darkest at the edge it is drawn from.
+    fn fade(&self, angle: f32) -> Div {
+        let bar = Hsla::from(self.palette.bar);
+        div()
+            .absolute()
+            .top_0()
+            .h_full()
+            .w(FADE_WIDTH)
+            .bg(linear_gradient(
+                angle,
+                linear_color_stop(bar, 0.0),
+                linear_color_stop(bar.opacity(0.0), 1.0),
+            ))
+    }
+
     fn bar_button(&self, id: impl Into<ElementId>, label: &'static str) -> Stateful<Div> {
         let hover = Hsla::from(self.palette.selection);
         div()
@@ -196,6 +234,11 @@ impl Workspace {
             })
             .child(label)
     }
+}
+
+/// The space one tab takes. The widths here are the ones `TabStrip` calculates with.
+fn slot() -> Div {
+    div().w(MAX_TAB_WIDTH).min_w(MIN_TAB_WIDTH).h_full()
 }
 
 /// Empty bar, which behaves like the title bar it replaces.

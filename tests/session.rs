@@ -246,3 +246,15 @@ fn a_missing_program_is_an_error() {
     let palette = Arc::new(Palette::solarized_dark());
     assert!(Session::spawn(options, size(80, 24), palette).is_err());
 }
+
+#[test]
+fn shells_started_together_do_not_wait_for_each_other() {
+    let started = Instant::now();
+    let threads: Vec<_> = (0..8)
+        .map(|_| std::thread::spawn(|| (0..12).map(|_| sh("sleep 20")).collect::<Vec<_>>()))
+        .collect();
+    // Every shell is kept until all have started: one held up by another waits for it to exit.
+    let sessions: Vec<_> = threads.into_iter().map(|it| it.join().unwrap()).collect();
+    assert!(started.elapsed() < Duration::from_secs(15));
+    drop(sessions);
+}

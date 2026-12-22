@@ -152,25 +152,6 @@ fn drawn_buttons_sit_in_the_bar_and_close_the_window(cx: &mut TestAppContext) {
     assert!(cx.cx.windows().is_empty());
 }
 
-/// Presses the middle of a tab and drags it by `distance`, without letting go.
-fn drag_tab(selector: &'static str, distance: Pixels, cx: &mut VisualTestContext) -> Point<Pixels> {
-    let start = center(selector, cx);
-    let end = point(start.x + distance, start.y);
-    let step = if distance > px(0.0) {
-        px(6.0)
-    } else {
-        px(-6.0)
-    };
-    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
-    cx.simulate_mouse_move(
-        point(start.x + step, start.y),
-        MouseButton::Left,
-        Modifiers::default(),
-    );
-    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
-    end
-}
-
 #[gpui::test]
 fn dragging_a_tab_sideways_reorders_it(cx: &mut TestAppContext) {
     let (workspace, cx) = open("sleep 60", cx);

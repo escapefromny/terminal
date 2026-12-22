@@ -3,16 +3,18 @@
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
 use gpui::{
-    Action, Context, Entity, EntityId, Hsla, IntoElement, ParentElement, PromptLevel, Render,
-    Styled, Subscription, Window, actions, div, prelude::*, size,
+    Action, Bounds, Context, Entity, EntityId, Hsla, IntoElement, ParentElement, Pixels,
+    PromptLevel, Render, ScrollHandle, Styled, Subscription, Window, actions, div, prelude::*,
+    size,
 };
 
 use crate::element::{cell_size, grid_size};
 use crate::palette::Palette;
 use crate::session::{GridSize, SessionOptions};
-use crate::tab_drag::{BarDrag, Slide, TabStrip};
+use crate::tab_drag::{BarDrag, Slide};
 use crate::tabs::TabList;
 use crate::title_bar::{self, ButtonSource};
 use crate::view::{PADDING, TerminalEvent, TerminalView};
@@ -42,8 +44,11 @@ pub struct Workspace {
     options: SessionOptions,
     button_source: ButtonSource,
     drag: BarDrag<EntityId>,
-    /// Where the tabs were last drawn.
-    strip: Rc<Cell<TabStrip>>,
+    /// The visible part of the tab strip, as last drawn.
+    strip_bounds: Rc<Cell<Bounds<Pixels>>>,
+    strip_scroll: ScrollHandle,
+    /// When a drag last scrolled the strip, while it is doing so.
+    drag_scrolled: Option<Instant>,
 }
 
 impl Workspace {
@@ -60,7 +65,9 @@ impl Workspace {
             options,
             button_source,
             drag: BarDrag::default(),
-            strip: Rc::default(),
+            strip_bounds: Rc::default(),
+            strip_scroll: ScrollHandle::new(),
+            drag_scrolled: None,
         };
         cx.observe_button_layout_changed(window, |_, _, cx| cx.notify())
             .detach();
@@ -143,6 +150,7 @@ impl Workspace {
             window.set_window_title(&title);
             window.focus(&focus_handle, cx);
         }
+        self.show_active_tab();
         cx.notify();
     }
 
@@ -170,6 +178,7 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.scroll_for_drag(window);
         div()
             .key_context("Workspace")
             .size_full()

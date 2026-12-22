@@ -18,6 +18,7 @@ A terminal built on [gpui](https://gpui.rs) and `alacritty_terminal`. The name i
 | `keys.rs`, `mouse.rs` | Input to escape sequences |
 | `workspace.rs`, `workspace/`, `tabs.rs` | The window: its tab bar and which tab shows |
 | `tab_drag.rs` | Sideways on a tab reorders it; any other drag in the bar moves the window |
+| `tab_strip.rs` | Tab widths, and scrolling once they no longer fit |
 | `title_bar.rs` | Window buttons and the space kept free for grabbing the window |
 | `app.rs` | Shortcuts, menus, the window |
 

@@ -2,42 +2,12 @@
 
 use std::time::{Duration, Instant};
 
-use gpui::{Bounds, MouseButton, Pixels, Point, px};
+use gpui::{MouseButton, Pixels, Point, px};
+
+use crate::tab_strip::TabStrip;
 
 /// Movement below this is a click that wobbled.
 const THRESHOLD: Pixels = px(4.0);
-
-/// Where the tabs are. They all have the same width.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct TabStrip {
-    pub left: Pixels,
-    pub tab_width: Pixels,
-    pub count: usize,
-}
-
-impl TabStrip {
-    pub fn new(bounds: Bounds<Pixels>, count: usize) -> Self {
-        Self {
-            left: bounds.left(),
-            tab_width: bounds.size.width / count.max(1) as f32,
-            count,
-        }
-    }
-
-    /// The left edge of a slot, from the start of the strip.
-    pub fn slot_left(&self, slot: usize) -> Pixels {
-        self.tab_width * slot as f32
-    }
-
-    /// The slot a tab belongs in when its left edge is here: the one it covers most of.
-    pub fn slot_at(&self, left: Pixels) -> usize {
-        if self.tab_width <= px(0.0) {
-            return 0;
-        }
-        let slot = (left / self.tab_width).round().max(0.0) as usize;
-        slot.min(self.count.saturating_sub(1))
-    }
-}
 
 /// What a movement turned out to mean.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,18 +83,20 @@ impl<T: Copy> BarDrag<T> {
         }
     }
 
-    /// The tab being reordered and its left edge, from the start of the strip and kept inside it.
+    /// The tab being reordered and where its left edge is along the strip.
     pub fn floating(&self, strip: TabStrip) -> Option<(T, Pixels)> {
         let Self::Reordering { grip, x } = self else {
             return None;
         };
-        let last = strip.slot_left(strip.count.saturating_sub(1));
-        let left = (*x - grip.offset - strip.left).min(last).max(px(0.0));
-        Some((grip.tab, left))
+        Some((grip.tab, strip.confine(strip.position(*x) - grip.offset)))
     }
 
-    pub fn is_reordering(&self) -> bool {
-        matches!(self, Self::Reordering { .. })
+    /// Where the pointer is while reordering.
+    pub fn reordering_at(&self) -> Option<Pixels> {
+        match self {
+            Self::Reordering { x, .. } => Some(*x),
+            _ => None,
+        }
     }
 
     pub fn end(&mut self) {
@@ -160,7 +132,7 @@ impl Slide {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{point, size};
+    use gpui::{Bounds, point, size};
 
     const LEFT: Option<MouseButton> = Some(MouseButton::Left);
 
@@ -169,7 +141,11 @@ mod tests {
     }
 
     fn strip() -> TabStrip {
-        TabStrip::new(Bounds::new(at(80.0, 0.0), size(px(300.0), px(38.0))), 3)
+        TabStrip::new(
+            Bounds::new(at(80.0, 0.0), size(px(600.0), px(38.0))),
+            px(0.0),
+            3,
+        )
     }
 
     /// Holding tab 7 in the middle, from (130, 20).
@@ -187,7 +163,7 @@ mod tests {
     fn a_wobbly_click_is_not_a_drag() {
         let mut drag = held();
         assert_eq!(drag.moved(at(133.0, 18.0), LEFT, 3), None);
-        assert!(!drag.is_reordering());
+        assert_eq!(drag.reordering_at(), None);
     }
 
     #[test]
@@ -250,20 +226,12 @@ mod tests {
     fn the_floating_tab_follows_the_pointer_inside_the_strip() {
         let mut drag = held();
         assert_eq!(drag.floating(strip()), None);
-        for (x, left) in [(190.0, 60.0), (-500.0, 0.0), (900.0, 200.0)] {
+        for (x, left) in [(190.0, 60.0), (-500.0, 0.0), (900.0, 400.0)] {
             drag.moved(at(x, 20.0), LEFT, 3);
             assert_eq!(drag.floating(strip()), Some((7, px(left))));
         }
         drag.end();
         assert_eq!(drag.floating(strip()), None);
-    }
-
-    #[test]
-    fn a_tab_takes_a_slot_once_it_covers_half_of_it() {
-        for (left, slot) in [(0.0, 0), (49.0, 0), (51.0, 1), (149.0, 1), (999.0, 2)] {
-            assert_eq!(strip().slot_at(px(left)), slot, "{left}");
-        }
-        assert_eq!(TabStrip::default().slot_at(px(10.0)), 0);
     }
 
     #[test]

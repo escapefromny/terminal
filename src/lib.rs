@@ -10,6 +10,7 @@ pub mod palette;
 mod pty_loop;
 pub mod session;
 pub mod tab_drag;
+pub mod tab_strip;
 pub mod tabs;
 mod text_input;
 pub mod title_bar;

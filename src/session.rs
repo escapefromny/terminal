@@ -4,8 +4,8 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use alacritty_terminal::event::{Event, EventListener, WindowSize};
 use alacritty_terminal::grid::Dimensions;
@@ -135,6 +135,11 @@ impl EventListener for Listener {
     }
 }
 
+/// Held while starting a shell. macOS can't create a pipe that is already close-on-exec, so a shell
+/// started at the same moment as another can inherit the pipe that reports whether the other one
+/// started, and that start then blocks until this shell exits.
+static SPAWNING: Mutex<()> = Mutex::new(());
+
 /// How to start a session.
 #[derive(Clone, Debug, Default)]
 pub struct SessionOptions {
@@ -165,7 +170,10 @@ impl Session {
             drain_on_exit: true,
             env: environment(std::env::var_os("LANG").is_some()),
         };
-        let pty = tty::new(&options, size.into(), 0)?;
+        let pty = {
+            let _guard = SPAWNING.lock().unwrap_or_else(PoisonError::into_inner);
+            tty::new(&options, size.into(), 0)?
+        };
 
         let (sender, receiver) = pty_loop::channel()?;
         let (events, events_rx) = async_channel::unbounded();

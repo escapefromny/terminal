@@ -1,6 +1,7 @@
 //! The window driven as a user would, with real shells behind it.
 
 mod tab_bar;
+mod tab_strip;
 mod terminal_view;
 
 use std::time::{Duration, Instant};
@@ -100,4 +101,23 @@ fn cell(column: usize, cx: &mut VisualTestContext) -> Point<Pixels> {
     let size = cx.update(|window, _| terminal::view::cell_size(window));
     let x = terminal::view::PADDING + size.width * (column as f32 + 0.25);
     point(x, tab_bar + terminal::view::PADDING + size.height * 0.5)
+}
+
+/// Presses the middle of a tab and drags it by `distance`, without letting go.
+fn drag_tab(selector: &'static str, distance: Pixels, cx: &mut VisualTestContext) -> Point<Pixels> {
+    let start = center(selector, cx);
+    let end = point(start.x + distance, start.y);
+    let step = if distance > px(0.0) {
+        px(6.0)
+    } else {
+        px(-6.0)
+    };
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(
+        point(start.x + step, start.y),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::default());
+    end
 }
