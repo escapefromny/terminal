@@ -1,0 +1,15 @@
+//! A terminal built on gpui and alacritty_terminal.
+
+pub mod app;
+mod element;
+pub mod frame;
+mod glyphs;
+pub mod keys;
+pub mod mouse;
+pub mod palette;
+mod pty_loop;
+pub mod session;
+pub mod tabs;
+mod text_input;
+pub mod view;
+pub mod workspace;

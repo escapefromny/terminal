@@ -1,0 +1,22 @@
+# terminal
+
+A terminal built on [gpui](https://gpui.rs) and `alacritty_terminal`. The name is a placeholder.
+
+    cargo run --release          # run it
+    scripts/bundle-macos.sh      # build target/bundle/TerminalDev.app
+    cargo test                   # includes real shells on real PTYs
+
+## Layout
+
+| File | Job |
+|---|---|
+| `pty_loop.rs` | The thread that owns a PTY. Ours, not alacritty's, so command blocks can watch the byte stream |
+| `session.rs` | One shell: emulator, PTY thread, and events for the UI |
+| `frame.rs` | Turns the grid into rectangles and text spans, testable without a window |
+| `element.rs`, `glyphs.rs` | Paint a frame |
+| `view.rs`, `view/pointer.rs` | Keyboard, clipboard, selection, scrolling, mouse |
+| `keys.rs`, `mouse.rs` | Input to escape sequences |
+| `workspace.rs`, `tabs.rs` | The tab bar and which tab shows |
+| `app.rs` | Shortcuts, menus, the window |
+
+No Tokio: each session has one thread, and it reaches the UI through a channel.
