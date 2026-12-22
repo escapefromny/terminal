@@ -19,6 +19,7 @@ use crate::tab_title;
 use crate::tabs::TabList;
 use crate::title_bar::{self, ButtonSource};
 use crate::view::{TerminalEvent, TerminalView};
+use crate::window_frame::WindowFrame;
 
 mod dragging;
 mod tab_bar;
@@ -123,7 +124,7 @@ impl Workspace {
 
     /// The grid a tab will get, so its shell starts at the right size and never redraws a prompt.
     fn available_grid(window: &Window) -> GridSize {
-        let viewport = window.viewport_size();
+        let viewport = WindowFrame::of(window).inner_size(window.viewport_size());
         let view = size(viewport.width, viewport.height - title_bar::HEIGHT);
         grid_in(view, cell_size(window))
     }
@@ -181,7 +182,7 @@ impl Workspace {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.scroll_for_drag(window);
-        div()
+        let contents = div()
             .key_context("Workspace")
             .size_full()
             .flex()
@@ -214,6 +215,7 @@ impl Render for Workspace {
                     .flex_1()
                     .min_h_0()
                     .children(self.active_view().cloned()),
-            )
+            );
+        WindowFrame::of(window).wrap(contents, window)
     }
 }

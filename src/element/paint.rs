@@ -2,8 +2,8 @@
 
 use alacritty_terminal::vte::ansi::CursorShape;
 use gpui::{
-    App, BorderStyle, Bounds, Hsla, Pixels, Point, ShapedLine, TextAlign, Window, fill, outline,
-    point, px, size,
+    App, BorderStyle, Bounds, Corners, Hsla, Pixels, Point, ShapedLine, TextAlign, Window, fill,
+    outline, point, px, size,
 };
 
 use super::GridLayout;
@@ -14,6 +14,7 @@ use crate::palette::Palette;
 pub(super) fn surroundings(
     block: &BlockFrame,
     layout: GridLayout,
+    corners: Corners<Pixels>,
     palette: &Palette,
     window: &mut Window,
 ) {
@@ -24,18 +25,26 @@ pub(super) fn surroundings(
     );
     let accent = Hsla::from(palette.selection);
     if block.selected {
-        window.paint_quad(fill(area, accent.opacity(0.35)));
-        window.paint_quad(outline(
-            area,
-            Hsla::from(palette.ansi[4]),
-            BorderStyle::default(),
-        ));
+        // At the bottom of the view, follow the window's corners instead of poking out of them.
+        let reaches_bottom = area.bottom() >= view.bottom();
+        let (area, corners) = if reaches_bottom {
+            (
+                Bounds::from_corners(area.origin, view.bottom_right()),
+                corners,
+            )
+        } else {
+            (area, Corners::default())
+        };
+        let border = Hsla::from(palette.ansi[4]);
+        window.paint_quad(fill(area, accent.opacity(0.35)).corner_radii(corners));
+        window.paint_quad(outline(area, border, BorderStyle::default()).corner_radii(corners));
     } else if block.divided {
         let line = Bounds::new(area.origin, size(area.size.width, px(1.0)));
         window.paint_quad(fill(line, accent));
     }
     if block.failed {
-        let stripe = Bounds::new(area.origin, size(px(3.0), area.size.height));
+        let bottom = area.bottom().min(view.bottom() - corners.bottom_left);
+        let stripe = Bounds::new(area.origin, size(px(3.0), bottom - area.top()));
         window.paint_quad(fill(stripe, Hsla::from(palette.ansi[1])));
     }
 }

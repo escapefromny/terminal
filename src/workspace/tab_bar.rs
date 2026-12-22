@@ -12,6 +12,7 @@ use super::{Tab, Workspace, dragging};
 use crate::tab_strip::{ARROW_WIDTH, End, MAX_TAB_WIDTH, MIN_TAB_WIDTH};
 use crate::tab_title;
 use crate::title_bar::{self, Ends};
+use crate::window_frame::WindowFrame;
 
 impl Workspace {
     pub(super) fn render_tab_bar(
@@ -20,6 +21,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let ends = Ends::current(self.button_source, window, cx);
+        let corners = WindowFrame::of(window).corners();
         let active = window.is_window_active();
         let idle = Hsla::from(self.palette.selection);
         let window_buttons =
@@ -36,6 +38,8 @@ impl Workspace {
             .items_center()
             .h(title_bar::HEIGHT)
             .bg(Hsla::from(self.palette.bar))
+            .rounded_tl(corners.top_left)
+            .rounded_tr(corners.top_right)
             .text_size(px(12.0))
             .child(dragging::listener(cx.entity()))
             // Tabs and buttons handle their own presses; the rest of the bar moves the window.

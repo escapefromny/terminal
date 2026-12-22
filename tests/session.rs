@@ -213,8 +213,13 @@ fn dropping_a_session_ends_its_login_shell() {
             .find(|pid| !pid.is_empty() && pid.bytes().all(|byte| byte.is_ascii_digit()))
             .map(str::to_owned)
     };
-    harness.wait("shell pid", |harness| pid(&harness.screen()).is_some());
-    let pid = pid(&harness.screen()).unwrap();
+    let all = |harness: &Harness| {
+        let screen = harness.session.screen.lock();
+        let blocks = (0..screen.count()).map(|index| screen.block(index).output());
+        blocks.collect::<Vec<_>>().join("\n")
+    };
+    harness.wait("shell pid", |harness| pid(&all(harness)).is_some());
+    let pid = pid(&all(&harness)).unwrap();
     assert!(is_running(&pid));
 
     let events = harness.events.clone();

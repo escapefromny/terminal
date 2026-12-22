@@ -1,8 +1,8 @@
 //! Application setup: key bindings, menus and the window.
 
 use gpui::{
-    App, Bounds, KeyBinding, Menu, MenuItem, OsAction, TitlebarOptions, WindowBounds,
-    WindowDecorations, WindowOptions, actions, prelude::*, px, size,
+    App, Bounds, KeyBinding, Menu, MenuItem, OsAction, TitlebarOptions, WindowBackgroundAppearance,
+    WindowBounds, WindowDecorations, WindowOptions, actions, prelude::*, px, size,
 };
 
 use crate::session::SessionOptions;
@@ -50,6 +50,12 @@ fn open_window(cx: &mut App) {
             // The tab bar is the title bar, and moves the window itself.
             app_owns_titlebar_drag: true,
             window_decorations: Some(WindowDecorations::Client),
+            // Off the Mac the shadow is ours, and what is behind it has to show through.
+            window_background: if cfg!(target_os = "macos") {
+                WindowBackgroundAppearance::Opaque
+            } else {
+                WindowBackgroundAppearance::Transparent
+            },
             app_id: Some(APP_ID.into()),
             window_min_size: Some(size(px(320.0), px(200.0))),
             ..WindowOptions::default()

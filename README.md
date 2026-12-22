@@ -49,6 +49,7 @@ Off the Mac, Ctrl-V pastes too, except in full-screen programs, which get it the
 | `tab_strip.rs` | Tab widths, and scrolling once they no longer fit |
 | `tab_title.rs` | Tab labels, without our own user and host |
 | `title_bar.rs` | Window buttons and the space kept free for grabbing the window |
+| `window_frame.rs` | Shadow, rounded corners and resizing where the desktop leaves them to us |
 | `app.rs` | Shortcuts, menus, the window |
 
 No Tokio: each session has one thread, and it reaches the UI through a channel.

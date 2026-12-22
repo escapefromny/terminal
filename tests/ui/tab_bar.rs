@@ -132,27 +132,6 @@ fn tabs_start_after_the_mac_buttons(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn drawn_buttons_sit_in_the_bar_and_close_the_window(cx: &mut TestAppContext) {
-    let (_, cx) = open_with("sleep 60", ButtonSource::Drawn, cx);
-    // A desktop that draws its own title bar gets no second set of buttons.
-    assert!(cx.debug_bounds("window-close").is_none());
-
-    let handle = cx.window_handle();
-    let tiling = gpui::Tiling::default();
-    cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-    let grab = cx.debug_bounds("grab-end").unwrap();
-    let close = cx.debug_bounds("window-close").unwrap();
-    let minimize = cx.debug_bounds("window-minimize").unwrap();
-    assert!(grab.right() <= minimize.left() && minimize.right() <= close.left());
-
-    cx.simulate_click(close.center(), Modifiers::default());
-    cx.run_until_parked();
-    assert!(cx.cx.windows().is_empty());
-}
-
-#[gpui::test]
 fn dragging_a_tab_sideways_reorders_it(cx: &mut TestAppContext) {
     let (workspace, cx) = open("sleep 60", cx);
     cx.simulate_resize(gpui::size(px(1000.0), px(500.0)));

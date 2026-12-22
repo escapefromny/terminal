@@ -6,6 +6,8 @@ use gpui::{
     canvas, div, point, prelude::*, px, rgb,
 };
 
+use crate::window_frame::RADIUS;
+
 pub const HEIGHT: Pixels = px(38.0);
 
 /// The bar always keeps at least this much empty space, however many tabs are open, so there is
@@ -41,7 +43,7 @@ impl ButtonSource {
 /// What goes at each end of the bar.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Ends {
-    /// Space to leave for buttons the system draws.
+    /// Space to leave for buttons the system draws, or for a rounded corner.
     pub reserved: Pixels,
     pub left: Vec<WindowButton>,
     pub right: Vec<WindowButton>,
@@ -89,9 +91,11 @@ impl Ends {
                 })
                 .collect()
         };
+        let left: Vec<_> = usable(layout.left);
         Self {
-            reserved: px(0.0),
-            left: usable(layout.left),
+            // Without buttons there, the first tab would stick out of the window's corner.
+            reserved: if left.is_empty() { RADIUS } else { px(0.0) },
+            left,
             right: usable(layout.right),
         }
     }
@@ -221,6 +225,7 @@ mod tests {
         let all = WindowControls::default();
         let left = drawn(&[Close, Minimize, Maximize], &[], all);
         assert_eq!(left.left, [Close, Minimize, Maximize]);
+        assert_eq!(left.reserved, px(0.0));
         assert!(left.right.is_empty());
 
         let split = drawn(&[Close], &[Minimize, Maximize], all);
@@ -228,8 +233,11 @@ mod tests {
         assert_eq!(split.right, [Minimize, Maximize]);
 
         // GNOME's default has only a close button.
-        assert_eq!(drawn(&[], &[Close], all).right, [Close]);
-        assert_eq!(drawn(&[], &[], all), Ends::default());
+        let right = drawn(&[], &[Close], all);
+        assert_eq!(right.right, [Close]);
+        assert_eq!(right.reserved, RADIUS, "the first tab clears the corner");
+        let none = drawn(&[], &[], all);
+        assert!(none.left.is_empty() && none.right.is_empty());
     }
 
     #[test]

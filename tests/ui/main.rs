@@ -5,6 +5,7 @@ mod control_c;
 mod tab_bar;
 mod tab_strip;
 mod terminal_view;
+mod window_frame;
 
 use std::time::{Duration, Instant};
 

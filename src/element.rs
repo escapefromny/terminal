@@ -1,10 +1,11 @@
 //! The gpui element that paints a terminal's grid.
 
 use gpui::{
-    App, Bounds, ContentMask, CursorStyle, DispatchPhase, Element, ElementId, Entity, Font,
-    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, ShapedLine, Size, StrikethroughStyle, Style,
-    TextRun, UnderlineStyle, Window, fill, font, point, px, relative, size,
+    App, Bounds, ContentMask, Corners, CursorStyle, DispatchPhase, Element, ElementId, Entity,
+    Font, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, ShapedLine, Size,
+    StrikethroughStyle, Style, TextRun, UnderlineStyle, Window, fill, font, point, px, relative,
+    size,
 };
 
 use crate::frame::{BlockFrame, Frame, TextStyle, Underline};
@@ -13,6 +14,7 @@ use crate::screen::BLOCK_PADDING;
 use crate::session::GridSize;
 use crate::text_input::TerminalInput;
 use crate::view::{PADDING, TerminalView};
+use crate::window_frame::WindowFrame;
 
 mod paint;
 
@@ -188,11 +190,18 @@ impl Element for TerminalElement {
         let layout = prepared.layout;
         let palette = self.view.read(cx).palette().clone();
         let mut cursor_bounds = None;
+        // The terminal fills the bottom of the window, so it has the window's lower corners.
+        let corners = Corners {
+            top_left: px(0.0),
+            top_right: px(0.0),
+            ..WindowFrame::of(window).corners()
+        };
 
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            window.paint_quad(fill(bounds, Hsla::from(prepared.frame.background)));
+            let background = Hsla::from(prepared.frame.background);
+            window.paint_quad(fill(bounds, background).corner_radii(corners));
             for (block, lines) in prepared.frame.blocks.iter().zip(&prepared.lines) {
-                paint::surroundings(block, layout, &palette, window);
+                paint::surroundings(block, layout, corners, &palette, window);
                 for area in &block.fills {
                     let cells = layout.cells(block.top, area.line, area.column, area.columns);
                     window.paint_quad(fill(cells, Hsla::from(area.color)));
