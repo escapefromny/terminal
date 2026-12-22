@@ -10,6 +10,8 @@ use gpui::{
     Window, div, point, prelude::*, px, size,
 };
 
+mod outside;
+
 /// Room for the shadow around the window.
 const MARGIN: Pixels = px(40.0);
 
@@ -121,8 +123,9 @@ impl WindowFrame {
         }
     }
 
-    /// Puts the frame around a window's contents, which must round their own corners.
-    pub fn wrap(&self, contents: Div, window: &mut Window) -> AnyElement {
+    /// Puts the frame around a window's contents, which must round their own corners. If it is
+    /// possible to see through them, the shadow stops at the window's edge.
+    pub fn wrap(&self, contents: Div, see_through: bool, window: &mut Window) -> AnyElement {
         if self.tiling.is_none() {
             return contents.into_any_element();
         }
@@ -132,6 +135,7 @@ impl WindowFrame {
         let region = self.input_region(window.viewport_size());
         window.set_input_region(Some(&[region]));
 
+        let active = window.is_window_active();
         let margins = self.margins();
         let grips = EDGES
             .into_iter()
@@ -143,7 +147,7 @@ impl WindowFrame {
             .rounded_tr(corners.top_right)
             .rounded_br(corners.bottom_right)
             .rounded_bl(corners.bottom_left)
-            .shadow(shadow(window.is_window_active()))
+            .when(!see_through, |contents| contents.shadow(shadow(active)))
             // Covers the inner part of the grips.
             .occlude();
         div()
@@ -153,6 +157,9 @@ impl WindowFrame {
             .pr(margins.right)
             .pb(margins.bottom)
             .pl(margins.left)
+            .when(see_through, |frame| {
+                frame.child(outside::shadow_around(margins, corners, shadow(active)))
+            })
             .children(grips)
             .child(contents)
             .into_any_element()

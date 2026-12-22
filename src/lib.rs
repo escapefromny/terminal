@@ -15,6 +15,8 @@ pub mod prompt;
 mod pty_loop;
 pub mod screen;
 pub mod session;
+pub mod settings;
+mod settings_view;
 mod shell_integration;
 pub mod tab_drag;
 pub mod tab_strip;

@@ -47,11 +47,10 @@ pub(super) fn surroundings(
     }
 }
 
-/// Covers what is under a pinned command and sets it apart from the output below.
+/// Sets a pinned command apart from the output below.
 pub(super) fn behind_pinned(
     block: &BlockFrame,
     layout: GridLayout,
-    background: Hsla,
     palette: &Palette,
     window: &mut Window,
 ) {
@@ -60,7 +59,6 @@ pub(super) fn behind_pinned(
         point(view.left(), view.top() + px(block.top)),
         size(view.size.width, px(block.height)),
     );
-    window.paint_quad(fill(area, background));
     surroundings(block, layout, Corners::default(), palette, window);
     let origin = point(area.left(), area.bottom() - px(1.0));
     let line = Bounds::new(origin, size(area.size.width, px(1.0)));

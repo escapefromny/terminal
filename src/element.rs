@@ -4,13 +4,14 @@ use gpui::{
     App, Bounds, ContentMask, Corners, CursorStyle, DispatchPhase, Element, ElementId, Entity,
     Font, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId,
     MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, ShapedLine,
-    Size, StrikethroughStyle, Style, TextRun, UnderlineStyle, Window, fill, font, px, relative,
+    Size, StrikethroughStyle, Style, TextRun, UnderlineStyle, Window, fill, point, px, relative,
     size,
 };
 
 use crate::frame::{BlockFrame, Frame, TextStyle, Underline};
 use crate::screen::BLOCK_PADDING;
 use crate::session::GridSize;
+use crate::settings;
 use crate::text_input::TerminalInput;
 use crate::view::{PADDING, TerminalView};
 use crate::window_frame::WindowFrame;
@@ -20,20 +21,16 @@ mod paint;
 
 pub use layout::GridLayout;
 
-const FONT_FAMILY: &str = if cfg!(target_os = "macos") {
-    "Menlo"
-} else {
-    "DejaVu Sans Mono"
-};
-const FONT_SIZE: Pixels = px(13.0);
-
 /// The size of one character cell.
-pub fn cell_size(window: &Window) -> Size<Pixels> {
+pub fn cell_size(window: &Window, cx: &App) -> Size<Pixels> {
     let text = window.text_system();
-    let font_id = text.resolve_font(&font(FONT_FAMILY));
-    let height = text.ascent(font_id, FONT_SIZE) + text.descent(font_id, FONT_SIZE).abs();
+    let (font_id, font_size) = (
+        text.resolve_font(&settings::font(cx)),
+        settings::font_size(cx),
+    );
+    let height = text.ascent(font_id, font_size) + text.descent(font_id, font_size).abs();
     size(
-        text.layout_width(font_id, FONT_SIZE, 'm').max(px(1.0)),
+        text.layout_width(font_id, font_size, 'm').max(px(1.0)),
         height.ceil().max(px(1.0)),
     )
 }
@@ -112,7 +109,7 @@ impl Element for TerminalElement {
     ) -> Prepared {
         let layout = GridLayout {
             bounds: window.pixel_snap_bounds(bounds),
-            cell: cell_size(window),
+            cell: cell_size(window, cx),
             scale: window.scale_factor(),
         };
         let (mut frame, composing) = self.view.update(cx, |view, _| {
@@ -124,11 +121,12 @@ impl Element for TerminalElement {
             block.top = window.pixel_snap(px(block.top)).into();
         }
 
+        let (font, font_size) = (settings::font(cx), settings::font_size(cx));
         let shape = |text: String, style: &TextStyle| {
-            let run = text_run(text.len(), style);
+            let run = text_run(text.len(), font.clone(), style);
             window
                 .text_system()
-                .shape_line(text.into(), FONT_SIZE, &[run], Some(layout.cell.width))
+                .shape_line(text.into(), font_size, &[run], Some(layout.cell.width))
         };
         let shape_block = |block: &BlockFrame| {
             let spans = block.spans.iter();
@@ -142,7 +140,7 @@ impl Element for TerminalElement {
             let color: Hsla = self.view.read(cx).palette().foreground.into();
             let run = TextRun {
                 len: composing.len(),
-                font: font(FONT_FAMILY),
+                font: font.clone(),
                 color,
                 background_color: None,
                 underline: Some(UnderlineStyle {
@@ -154,7 +152,7 @@ impl Element for TerminalElement {
             };
             window
                 .text_system()
-                .shape_line(composing.into(), FONT_SIZE, &[run], None)
+                .shape_line(composing.into(), font_size, &[run], None)
         });
 
         Prepared {
@@ -184,18 +182,29 @@ impl Element for TerminalElement {
 
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             let background = Hsla::from(prepared.frame.background);
-            window.paint_quad(fill(bounds, background).corner_radii(corners));
-            for (block, lines) in prepared.frame.blocks.iter().zip(&prepared.lines) {
-                paint::surroundings(block, layout, corners, &palette, window);
-                cursor_bounds = paint::contents(block, lines, layout, window, cx).or(cursor_bounds);
+            let see_through = background.opacity(settings::opacity(cx));
+            window.paint_quad(fill(bounds, see_through).corner_radii(corners));
+            // Blocks stop where a pinned command starts. It can't cover them, as it may be possible
+            // to see through it.
+            let mut below = bounds;
+            if let Some(pinned) = &prepared.frame.pinned {
+                let top = bounds.top() + px(pinned.top + pinned.height);
+                below = Bounds::from_corners(point(bounds.left(), top), bounds.bottom_right());
             }
+            window.with_content_mask(Some(ContentMask { bounds: below }), |window| {
+                for (block, lines) in prepared.frame.blocks.iter().zip(&prepared.lines) {
+                    paint::surroundings(block, layout, corners, &palette, window);
+                    let cursor = paint::contents(block, lines, layout, window, cx);
+                    cursor_bounds = cursor.or(cursor_bounds);
+                }
+            });
             if let (Some(line), Some(cells)) = (&prepared.composing, cursor_bounds) {
                 let area = Bounds::new(cells.origin, size(line.width(), layout.cell.height));
-                window.paint_quad(fill(area, Hsla::from(prepared.frame.background)));
+                window.paint_quad(fill(area, background));
                 paint::line(line, cells.origin, layout.cell.height, window, cx);
             }
             if let Some(block) = &prepared.frame.pinned {
-                paint::behind_pinned(block, layout, background, &palette, window);
+                paint::behind_pinned(block, layout, &palette, window);
                 paint::contents(block, &prepared.pinned_lines, layout, window, cx);
             }
         });
@@ -285,8 +294,7 @@ fn lower_corners(bounds: Bounds<Pixels>, window: &Window) -> Corners<Pixels> {
     }
 }
 
-fn text_run(len: usize, style: &TextStyle) -> TextRun {
-    let mut font: Font = font(FONT_FAMILY);
+fn text_run(len: usize, mut font: Font, style: &TextStyle) -> TextRun {
     if style.bold {
         font = font.bold();
     }

@@ -58,6 +58,34 @@ double-click it to make them even.
 Closing anything with a command still running asks first, and says which. A shell that doesn't mark
 its commands (see Blocks) is closed without asking.
 
+## Settings
+
+The gear across from the window's buttons opens them in a tab. They are kept in
+`~/.config/escapefromny/terminal.toml` (or under `XDG_CONFIG_HOME`), and an edit to that file applies
+within a second. Saving from the tab leaves its comments and anything unknown in it alone.
+
+```toml
+[font]
+family = "Fira Code"
+size = 13            # 6 to 40
+
+[background]
+opacity = 0.9        # 0.3 to 1
+blur = true          # Mac and KDE. GNOME can't.
+```
+
+A value that makes no sense is reported in the tab and left out. If the file can't be read at all, the
+settings stay as they were and nothing is saved over it.
+
+| Mac | Elsewhere | |
+|---|---|---|
+| Cmd-, | Ctrl-, | Settings |
+| Cmd-+, Cmd-- | Ctrl-+, Ctrl-- | Larger and smaller text |
+| Cmd-0 | Ctrl-0 | Usual text size |
+
+Where the background can be seen through, nothing may be painted over it twice: the terminals, the tab
+bar and the settings each paint their own, and the window paints none.
+
 ## Ctrl-C
 
 Ctrl-C copies if text or a block is selected, and lets go of it, so a second press interrupts.
@@ -86,6 +114,8 @@ Off the Mac, Ctrl-V pastes too, except in full-screen programs, which get it the
 | `title_bar.rs` | Window buttons and the space kept free for grabbing the window |
 | `window_frame.rs` | Shadow, rounded corners and resizing where the desktop leaves them to us |
 | `prompt.rs` | The dialog for a question, where the desktop doesn't have one |
+| `settings.rs`, `settings/` | What the user chose, and its file |
+| `settings_view.rs`, `settings_view/` | The settings tab |
 | `app.rs` | Shortcuts, menus, the window |
 
 No Tokio: each session has one thread, and it reaches the UI through a channel.

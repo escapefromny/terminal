@@ -1,59 +1,22 @@
 //! Splitting tabs into panes, and showing them.
 
 use gpui::{
-    AnyElement, Bounds, Context, CursorStyle, DispatchPhase, Entity, Hsla, IntoElement,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, PromptLevel,
-    Styled, Subscription, Window, canvas, div, point, prelude::*, px, size,
+    AnyElement, Bounds, Context, Hsla, IntoElement, ParentElement, Pixels, PromptLevel, Styled,
+    Window, div, point, prelude::*, px, size,
 };
 
 use super::Workspace;
+use super::dividers::divider_listener;
+use super::tab::{Contents, Pane, Tab, TabId, Terminals};
 use crate::element::{cell_size, grid_in};
-use crate::panes::{Axis, Divider, PaneId, Panes, Side};
-use crate::tab_drag::Slide;
+use crate::panes::{Axis, PaneId, Side};
+use crate::settings_view::SettingsView;
 use crate::title_bar;
 use crate::view::TerminalView;
 use crate::window_frame::WindowFrame;
 
-/// How close to a divider the mouse can take hold of it.
-const REACH: Pixels = px(3.0);
-
 /// Shows which pane has the keyboard.
 const ACTIVE_LINE: Pixels = px(2.0);
-
-pub(super) type TabId = u64;
-
-pub(super) struct Tab {
-    pub id: TabId,
-    pub panes: Panes,
-    views: Vec<Pane>,
-    pub slide: Option<Slide>,
-}
-
-struct Pane {
-    id: PaneId,
-    view: Entity<TerminalView>,
-    _events: Subscription,
-}
-
-impl Tab {
-    fn view(&self, id: PaneId) -> Option<&Entity<TerminalView>> {
-        let pane = self.views.iter().find(|pane| pane.id == id)?;
-        Some(&pane.view)
-    }
-
-    pub fn views(&self) -> impl Iterator<Item = (PaneId, &Entity<TerminalView>)> {
-        self.views.iter().map(|pane| (pane.id, &pane.view))
-    }
-
-    pub fn active_view(&self) -> Option<&Entity<TerminalView>> {
-        self.view(self.panes.active())
-    }
-
-    pub fn pane_of(&self, view: &Entity<TerminalView>) -> Option<PaneId> {
-        let pane = self.views.iter().find(|pane| pane.view == *view)?;
-        Some(pane.id)
-    }
-}
 
 impl Workspace {
     /// The space below the tab bar. Panes are placed relative to it.
@@ -77,7 +40,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Pane> {
-        let grid = grid_in(bounds.size, cell_size(window));
+        let grid = grid_in(bounds.size, cell_size(window, cx));
         let mut options = self.options.clone();
         let folder = self.active_view().and_then(|view| view.read(cx).folder());
         if let Some(folder) = folder {
@@ -112,22 +75,45 @@ impl Workspace {
         let (id, pane) = (self.new_id(), self.new_id());
         let area = Self::pane_area(window);
         if let Some(pane) = self.start_pane(pane, area, window, cx) {
-            self.tabs.open(Tab {
-                id,
-                panes: Panes::new(pane.id),
-                views: vec![pane],
-                slide: None,
-            });
-            self.active_changed(window, cx);
+            let contents = Contents::Terminals(Terminals::new(pane));
+            self.show_new_tab(id, contents, window, cx);
         }
+    }
+
+    fn show_new_tab(
+        &mut self,
+        id: TabId,
+        contents: Contents,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.tabs.open(Tab {
+            id,
+            contents,
+            slide: None,
+        });
+        self.active_changed(window, cx);
+    }
+
+    /// Shows the settings, in the tab that already has them if there is one.
+    pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(index) = self.tabs.position(Tab::is_settings) {
+            self.select_tab(index, window, cx);
+            return;
+        }
+        let palette = self.palette.clone();
+        let view = cx.new(|cx| SettingsView::new(palette, window, cx));
+        let id = self.new_id();
+        self.show_new_tab(id, Contents::Settings(view), window, cx);
     }
 
     pub(super) fn split_pane(&mut self, axis: Axis, window: &mut Window, cx: &mut Context<Self>) {
         let id = self.new_id();
         let area = Self::pane_area(window);
-        let Some(mut panes) = self.tabs.active().map(|tab| tab.panes.clone()) else {
+        let Some(terminals) = self.tabs.active().and_then(Tab::terminals) else {
             return;
         };
+        let mut panes = terminals.panes.clone();
         if !panes.split(axis, id, area) {
             window.play_system_bell();
             return;
@@ -136,10 +122,10 @@ impl Workspace {
             return;
         };
         if let Some(pane) = self.start_pane(id, bounds, window, cx)
-            && let Some(tab) = self.tabs.active_mut()
+            && let Some(terminals) = self.active_terminals_mut()
         {
-            tab.panes = panes;
-            tab.views.push(pane);
+            terminals.panes = panes;
+            terminals.views.push(pane);
             self.active_changed(window, cx);
         }
     }
@@ -152,14 +138,15 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(tab) = self.tabs.iter_mut().nth(index) else {
+        let tab = self.tabs.iter_mut().nth(index);
+        let Some(terminals) = tab.and_then(Tab::terminals_mut) else {
             return;
         };
-        if !tab.panes.close(pane) {
+        if !terminals.panes.close(pane) {
             self.close_tab(index, window, cx);
             return;
         }
-        tab.views.retain(|it| it.id != pane);
+        terminals.views.retain(|it| it.id != pane);
         if index == self.tabs.active_index() {
             self.active_changed(window, cx);
         } else {
@@ -169,11 +156,11 @@ impl Workspace {
 
     pub(super) fn focus_pane(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
         let area = Self::pane_area(window);
-        let Some(tab) = self.tabs.active_mut() else {
+        let Some(terminals) = self.active_terminals_mut() else {
             return;
         };
-        if let Some(pane) = tab.panes.neighbor(side, area) {
-            tab.panes.activate(pane);
+        if let Some(pane) = terminals.panes.neighbor(side, area) {
+            terminals.panes.activate(pane);
             self.active_changed(window, cx);
         }
     }
@@ -181,50 +168,34 @@ impl Workspace {
     /// Makes the pane that has the keyboard the active one, as after it was clicked. A focus
     /// listener would miss that in a window that isn't active.
     pub(super) fn follow_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(tab) = self.tabs.active_mut() else {
+        let Some(terminals) = self.active_terminals_mut() else {
             return;
         };
-        let mut views = tab.views.iter();
+        let mut views = terminals.views.iter();
         let focused = views.find(|pane| pane.view.read(cx).holds_focus(window, cx));
         if let Some(id) = focused.map(|pane| pane.id)
-            && tab.panes.activate(id)
-            && let Some(view) = tab.active_view()
+            && terminals.panes.activate(id)
+            && let Some(view) = terminals.active_view()
         {
             window.set_window_title(&view.read(cx).title());
         }
     }
 
-    pub(super) fn render_panes(
+    pub(super) fn active_terminals_mut(&mut self) -> Option<&mut Terminals> {
+        self.tabs.active_mut()?.terminals_mut()
+    }
+
+    /// Everything below the tab bar.
+    pub(super) fn render_contents(
         &self,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let mut shown: Vec<AnyElement> = Vec::new();
-        if let Some(tab) = self.tabs.active() {
-            let layout = tab.panes.layout(Self::pane_area(window));
-            for (id, bounds) in &layout.panes {
-                let pane = place(*bounds).children(tab.view(*id).cloned());
-                let pane = pane.debug_selector({
-                    let index = shown.len();
-                    move || format!("pane-{index}")
-                });
-                shown.push(pane.into_any_element());
-            }
-            if tab.panes.is_split()
-                && let Some(bounds) = layout.bounds(tab.panes.active())
-            {
-                let line = Bounds::new(bounds.origin, size(bounds.size.width, ACTIVE_LINE));
-                let color = Hsla::from(self.palette.ansi[4]);
-                shown.push(place(line).bg(color).into_any_element());
-            }
-            let hoverable = title_bar::mouse_is_inside(window);
-            for (index, divider) in layout.dividers.into_iter().enumerate() {
-                shown.push(
-                    self.render_divider(index, divider, hoverable, cx)
-                        .into_any_element(),
-                );
-            }
-        }
+        let shown = match self.tabs.active().map(|tab| &tab.contents) {
+            Some(Contents::Terminals(terminals)) => self.render_panes(terminals, window, cx),
+            Some(Contents::Settings(view)) => vec![view.clone().into_any_element()],
+            None => Vec::new(),
+        };
         div()
             .relative()
             .flex_1()
@@ -237,114 +208,43 @@ impl Workspace {
             )
     }
 
-    fn render_divider(
+    fn render_panes(
         &self,
-        index: usize,
-        divider: Divider,
-        hoverable: bool,
+        terminals: &Terminals,
+        window: &Window,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let hover = Hsla::from(self.palette.ansi[4]);
-        let (line, cursor) = (
-            divider.line,
-            match divider.axis {
-                Axis::Across => CursorStyle::ResizeColumn,
-                Axis::Down => CursorStyle::ResizeRow,
-            },
-        );
-        // The line itself, inside a wider strip that can be taken hold of.
-        let strip = match divider.axis {
-            Axis::Across => line.extend(gpui::Edges {
-                left: REACH,
-                right: REACH,
-                ..gpui::Edges::default()
-            }),
-            Axis::Down => line.extend(gpui::Edges {
-                top: REACH,
-                bottom: REACH,
-                ..gpui::Edges::default()
-            }),
-        };
-        let group = format!("divider-{index}");
-        let inner = Bounds::new(line.origin - strip.origin, line.size);
-        place(strip)
-            .id(("divider", index))
-            .debug_selector(|| format!("divider-{index}"))
-            .group(group.clone())
-            .cursor(cursor)
-            .occlude()
-            .child(
-                place(inner)
-                    .bg(Hsla::from(self.palette.selection))
-                    .when(hoverable, |line| {
-                        line.group_hover(group, move |style| style.bg(hover))
-                    }),
-            )
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |workspace, event: &MouseDownEvent, window, cx| {
-                    // Otherwise the click's default handling takes focus from the terminal.
-                    window.prevent_default();
-                    cx.stop_propagation();
-                    if event.click_count == 2 {
-                        if let Some(tab) = workspace.tabs.active_mut() {
-                            tab.panes.even_out(&divider);
-                        }
-                    } else {
-                        workspace.divider = Some(divider.clone());
-                    }
-                    cx.notify();
-                }),
-            )
-    }
-
-    fn drag_divider(&mut self, event: &MouseMoveEvent, window: &Window, cx: &mut Context<Self>) {
-        if event.pressed_button != Some(MouseButton::Left) {
-            // The release happened where we couldn't see it.
-            self.divider = None;
+    ) -> Vec<AnyElement> {
+        let mut shown: Vec<AnyElement> = Vec::new();
+        let layout = terminals.panes.layout(Self::pane_area(window));
+        for (id, bounds) in &layout.panes {
+            let pane = place(*bounds).children(terminals.view(*id).cloned());
+            let pane = pane.debug_selector({
+                let index = shown.len();
+                move || format!("pane-{index}")
+            });
+            shown.push(pane.into_any_element());
         }
-        let margins = WindowFrame::of(window).margins();
-        let origin = point(margins.left, margins.top + title_bar::HEIGHT);
-        if let (Some(divider), Some(tab)) = (&self.divider, self.tabs.active_mut()) {
-            tab.panes.drag(divider, event.position - origin);
+        if terminals.panes.is_split()
+            && let Some(bounds) = layout.bounds(terminals.panes.active())
+        {
+            let line = Bounds::new(bounds.origin, size(bounds.size.width, ACTIVE_LINE));
+            let color = Hsla::from(self.palette.ansi[4]);
+            shown.push(place(line).bg(color).into_any_element());
         }
-        cx.notify();
+        let hoverable = title_bar::mouse_is_inside(window);
+        for (index, divider) in layout.dividers.into_iter().enumerate() {
+            let divider = self.render_divider(index, divider, hoverable, cx);
+            shown.push(divider.into_any_element());
+        }
+        shown
     }
 }
 
-fn place(bounds: Bounds<Pixels>) -> gpui::Div {
+pub(super) fn place(bounds: Bounds<Pixels>) -> gpui::Div {
     div()
         .absolute()
         .left(bounds.left())
         .top(bounds.top())
         .w(bounds.size.width)
         .h(bounds.size.height)
-}
-
-/// Follows the mouse wherever it goes while a divider is held, ahead of the terminals.
-fn divider_listener(workspace: Entity<Workspace>) -> impl IntoElement {
-    canvas(
-        |_, _, _| {},
-        move |_, (), window, _| {
-            window.on_mouse_event({
-                let workspace = workspace.clone();
-                move |event: &MouseMoveEvent, phase, window, cx| {
-                    if phase == DispatchPhase::Capture {
-                        workspace.update(cx, |it, cx| it.drag_divider(event, window, cx));
-                        cx.stop_propagation();
-                    }
-                }
-            });
-            window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
-                if phase == DispatchPhase::Capture {
-                    workspace.update(cx, |workspace, cx| {
-                        workspace.divider = None;
-                        cx.notify();
-                    });
-                }
-            });
-        },
-    )
-    .absolute()
-    .size_0()
 }

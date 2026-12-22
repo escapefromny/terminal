@@ -54,7 +54,7 @@ fn dragging_from_the_output_onto_it_scrolls_instead(cx: &mut TestAppContext) {
     let (_, cx) = open_long(cx);
     let command = cell(0, cx);
     let height = cx
-        .update(|window, _| terminal::view::cell_size(window))
+        .update(|window, cx| terminal::view::cell_size(window, cx))
         .height;
     drag(point(command.x, command.y + height * 5.0), command, cx);
     cx.dispatch_action(Copy);
@@ -72,7 +72,7 @@ fn it_gives_way_to_the_real_one(cx: &mut TestAppContext) {
     let first = cell(0, cx);
     let end = cell(7, cx);
     let height = cx
-        .update(|window, _| terminal::view::cell_size(window))
+        .update(|window, cx| terminal::view::cell_size(window, cx))
         .height;
     drag(first, point(end.x, end.y + height), cx);
     cx.dispatch_action(Copy);

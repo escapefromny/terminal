@@ -27,7 +27,7 @@ mod menu;
 mod overlay;
 mod pointer;
 mod render;
-mod tip;
+pub(crate) mod tip;
 
 use bar::Bar;
 pub use bar::Purpose;

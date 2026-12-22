@@ -8,6 +8,7 @@ mod menu;
 mod new_tab;
 mod panes;
 mod pinned;
+mod settings;
 mod tab_bar;
 mod tab_strip;
 mod terminal_view;
@@ -118,7 +119,7 @@ fn center(selector: &'static str, cx: &mut VisualTestContext) -> Point<Pixels> {
 /// The middle of a cell in the first row.
 fn cell(column: usize, cx: &mut VisualTestContext) -> Point<Pixels> {
     let tab_bar = cx.debug_bounds("tab-0").unwrap().bottom();
-    let size = cx.update(|window, _| terminal::view::cell_size(window));
+    let size = cx.update(|window, cx| terminal::view::cell_size(window, cx));
     let x = terminal::view::PADDING + size.width * (column as f32 + 0.25);
     point(x, tab_bar + px(BLOCK_PADDING) + size.height * 0.5)
 }

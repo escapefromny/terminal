@@ -6,14 +6,15 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{
-    Action, Bounds, Context, Entity, Hsla, IntoElement, ParentElement, Pixels, Render,
-    ScrollHandle, Styled, Window, actions, div, prelude::*,
+    Action, Bounds, Context, Entity, IntoElement, ParentElement, Pixels, Render, ScrollHandle,
+    Styled, Window, actions, div, prelude::*,
 };
 
 use crate::app::Quit;
 use crate::palette::Palette;
 use crate::panes::{Axis, Divider, Side};
 use crate::session::SessionOptions;
+use crate::settings;
 use crate::tab_drag::BarDrag;
 use crate::tab_title;
 use crate::tabs::TabList;
@@ -21,13 +22,18 @@ use crate::title_bar::ButtonSource;
 use crate::view::{TerminalEvent, TerminalView};
 use crate::window_frame::WindowFrame;
 
+mod bar_background;
 mod closing;
+mod dividers;
 mod dragging;
+mod gear;
 mod panes;
+mod tab;
 mod tab_bar;
+mod tabs_in_bar;
 
 use closing::Target;
-use panes::{Tab, TabId};
+use tab::{Tab, TabId};
 
 actions!(
     workspace,
@@ -44,7 +50,8 @@ actions!(
         FocusPaneRight,
         FocusPaneAbove,
         FocusPaneBelow,
-        ClosePane
+        ClosePane,
+        OpenSettings
     ]
 );
 
@@ -100,6 +107,12 @@ impl Workspace {
         };
         cx.observe_button_layout_changed(window, |_, _, cx| cx.notify())
             .detach();
+        window.set_background_appearance(settings::current(cx).appearance());
+        settings::observe(window, cx, |_, window, cx| {
+            window.set_background_appearance(settings::current(cx).appearance());
+            cx.notify();
+        })
+        .detach();
         let this = cx.weak_entity();
         // The system closes the window itself if this says it may.
         window.on_window_should_close(cx, move |window, cx| {
@@ -142,11 +155,12 @@ impl Workspace {
     }
 
     fn active_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(view) = self.active_view() {
-            let view = view.read(cx);
-            let (focus_handle, title) = (view.focus_handle().clone(), view.title());
+        if let Some(tab) = self.tabs.active() {
+            let (focus_handle, title) = (tab.focus_handle(cx), tab.title(cx));
             window.set_window_title(&title);
-            window.focus(&focus_handle, cx);
+            if let Some(focus_handle) = focus_handle {
+                window.focus(&focus_handle, cx);
+            }
         }
         self.show_active_tab();
         cx.notify();
@@ -180,15 +194,21 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.follow_focus(window, cx);
         self.scroll_for_drag(window);
-        let is_split = self.tabs.active().is_some_and(|tab| tab.panes.is_split());
+        let is_split = self
+            .tabs
+            .active()
+            .and_then(Tab::terminals)
+            .is_some_and(|terminals| terminals.panes.is_split());
         let contents = div()
             .key_context("Workspace")
             .size_full()
             .flex()
             .flex_col()
-            .bg(Hsla::from(self.palette.background))
             .on_action(cx.listener(|workspace, _: &NewTab, window, cx| {
                 workspace.open_tab(window, cx);
+            }))
+            .on_action(cx.listener(|workspace, _: &OpenSettings, window, cx| {
+                workspace.open_settings(window, cx);
             }))
             .on_action(cx.listener(|workspace, _: &CloseTab, window, cx| {
                 workspace.ask_to_close_tab(workspace.tabs.active_index(), window, cx);
@@ -239,7 +259,7 @@ impl Render for Workspace {
                 }))
             })
             .child(self.render_tab_bar(window, cx))
-            .child(self.render_panes(window, cx));
-        WindowFrame::of(window).wrap(contents, window)
+            .child(self.render_contents(window, cx));
+        WindowFrame::of(window).wrap(contents, settings::opacity(cx) < 1.0, window)
     }
 }

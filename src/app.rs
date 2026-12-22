@@ -1,12 +1,13 @@
 //! Application setup: key bindings, menus and the window.
 
 use gpui::{
-    App, Bounds, KeyBinding, Menu, MenuItem, OsAction, TitlebarOptions, WindowBackgroundAppearance,
-    WindowBounds, WindowDecorations, WindowOptions, actions, prelude::*, px, size,
+    App, Bounds, KeyBinding, Menu, MenuItem, OsAction, TitlebarOptions, WindowBounds,
+    WindowDecorations, WindowOptions, actions, prelude::*, px, size,
 };
 
 use crate::prompt;
 use crate::session::SessionOptions;
+use crate::settings::{self, Settings};
 use crate::title_bar::{self, ButtonSource};
 use crate::view::{
     ClearBlocks, Copy, CopyCommand, CopyOutput, FilterBlock, Find, Paste, ScrollPageDown,
@@ -15,11 +16,11 @@ use crate::view::{
 use crate::window_frame::WindowFrame;
 use crate::workspace::{
     ClosePane, CloseTab, CloseWindow, FocusPaneAbove, FocusPaneBelow, FocusPaneLeft,
-    FocusPaneRight, NewTab, NextTab, PreviousTab, SelectLastTab, SelectTab, SplitDown, SplitRight,
-    Workspace,
+    FocusPaneRight, NewTab, NextTab, OpenSettings, PreviousTab, SelectLastTab, SelectTab,
+    SplitDown, SplitRight, Workspace,
 };
 
-actions!(app, [Quit]);
+actions!(app, [Quit, LargerText, SmallerText, UsualTextSize]);
 
 const APP_NAME: &str = "Terminal";
 /// Desktops group windows by this, and cabbie will match it to treat us as a terminal.
@@ -28,6 +29,10 @@ pub const APP_ID: &str = "org.escapefromny.Terminal";
 pub fn run() {
     gpui_platform::application().run(|cx: &mut App| {
         cx.on_action(|_: &Quit, cx| cx.quit());
+        if let Some(path) = settings::default_path() {
+            settings::install(path, cx);
+        }
+        handle_text_size(cx);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
@@ -45,6 +50,19 @@ pub fn run() {
     });
 }
 
+/// Changes the size of terminal text from anywhere in the app.
+pub fn handle_text_size(cx: &mut App) {
+    fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
+        settings::change(cx, change);
+        settings::save(cx);
+    }
+    cx.on_action(|_: &LargerText, cx| change(cx, |settings| settings.resize_text(1.0)));
+    cx.on_action(|_: &SmallerText, cx| change(cx, |settings| settings.resize_text(-1.0)));
+    cx.on_action(|_: &UsualTextSize, cx| {
+        change(cx, |settings| settings.font_size = settings::DEFAULT_SIZE);
+    });
+}
+
 fn open_window(cx: &mut App) {
     let surface = WindowFrame::surface_for(size(px(960.0), px(620.0)));
     let bounds = Bounds::centered(None, surface, cx);
@@ -59,12 +77,7 @@ fn open_window(cx: &mut App) {
             // The tab bar is the title bar, and moves the window itself.
             app_owns_titlebar_drag: true,
             window_decorations: Some(WindowDecorations::Client),
-            // Off the Mac the shadow is ours, and what is behind it has to show through.
-            window_background: if cfg!(target_os = "macos") {
-                WindowBackgroundAppearance::Opaque
-            } else {
-                WindowBackgroundAppearance::Transparent
-            },
+            window_background: settings::current(cx).appearance(),
             app_id: Some(APP_ID.into()),
             window_min_size: Some(size(px(320.0), px(200.0))),
             ..WindowOptions::default()
@@ -107,6 +120,12 @@ pub fn bind_keys(cx: &mut App) {
         ),
         KeyBinding::new(keys("cmd-alt-up", "alt-shift-up"), FocusPaneAbove, None),
         KeyBinding::new(keys("cmd-alt-down", "alt-shift-down"), FocusPaneBelow, None),
+        KeyBinding::new(keys("cmd-,", "ctrl-,"), OpenSettings, None),
+        // Larger is on the same key as "=", with or without Shift.
+        KeyBinding::new(keys("cmd-+", "ctrl-+"), LargerText, None),
+        KeyBinding::new(keys("cmd-=", "ctrl-="), LargerText, None),
+        KeyBinding::new(keys("cmd--", "ctrl--"), SmallerText, None),
+        KeyBinding::new(keys("cmd-0", "ctrl-0"), UsualTextSize, None),
         KeyBinding::new("ctrl-tab", NextTab, None),
         KeyBinding::new("ctrl-shift-tab", PreviousTab, None),
         KeyBinding::new(keys("cmd-shift-]", "ctrl-pagedown"), NextTab, None),
@@ -149,7 +168,11 @@ pub fn bind_keys(cx: &mut App) {
 
 fn set_menus(cx: &mut App) {
     cx.set_menus([
-        Menu::new(APP_NAME).items([MenuItem::action(format!("Quit {APP_NAME}"), Quit)]),
+        Menu::new(APP_NAME).items([
+            MenuItem::action("Settings…", OpenSettings),
+            MenuItem::separator(),
+            MenuItem::action(format!("Quit {APP_NAME}"), Quit),
+        ]),
         Menu::new("Shell").items([
             MenuItem::action("New Tab", NewTab),
             MenuItem::action("Split Right", SplitRight),
@@ -174,6 +197,11 @@ fn set_menus(cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action("Filter Block", FilterBlock),
             MenuItem::action("Clear Blocks", ClearBlocks),
+        ]),
+        Menu::new("View").items([
+            MenuItem::action("Larger Text", LargerText),
+            MenuItem::action("Smaller Text", SmallerText),
+            MenuItem::action("Usual Text Size", UsualTextSize),
         ]),
         Menu::new("Window").items([
             MenuItem::action("Next Tab", NextTab),

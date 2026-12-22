@@ -3,7 +3,7 @@
 use gpui::{Context, PromptButton, PromptLevel, Window};
 
 use super::Workspace;
-use super::panes::TabId;
+use super::tab::TabId;
 use crate::panes::PaneId;
 
 /// Most commands to name before just counting the rest.
@@ -104,9 +104,11 @@ impl Workspace {
     }
 
     pub(super) fn ask_to_close_active_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let active = self.tabs.active().map(|tab| (tab.id, tab.panes.active()));
-        if let Some((tab, pane)) = active {
-            self.ask_to_close(Target::Pane(tab, pane), window, cx);
+        if let Some(tab) = self.tabs.active()
+            && let Some(terminals) = tab.terminals()
+        {
+            let target = Target::Pane(tab.id, terminals.panes.active());
+            self.ask_to_close(target, window, cx);
         }
     }
 
