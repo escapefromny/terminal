@@ -8,6 +8,7 @@ use gpui::{
     div, point, prelude::*, px,
 };
 
+use super::buttons::MARGIN;
 use super::tip::{shortcut, tip};
 use super::{ScrollToBottom, TerminalView};
 use crate::screen::dock::Extent;
@@ -21,8 +22,6 @@ const NEAR: Pixels = px(18.0);
 const TRACK: Pixels = px(12.0);
 const THUMB: Pixels = px(6.0);
 const SHORTEST: f32 = 28.0;
-
-const BUTTON: f32 = 30.0;
 
 #[derive(Default)]
 pub(super) struct Scrollbar {
@@ -171,7 +170,6 @@ impl TerminalView {
     /// Goes back to the newest output, for when that is out of view.
     pub(super) fn jump_button(
         &self,
-        room: f32,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -179,41 +177,16 @@ impl TerminalView {
         let text = keys.map_or("Jump to the bottom".into(), |keys| {
             format!("Jump to the bottom  {keys}")
         });
-        let color = self.color(self.palette.subtle);
-        let (panel, over) = (
-            self.color(self.palette.panel),
-            self.color(self.palette.selection),
-        );
-        div()
-            .id("jump")
+        // Under the last of the buttons beside a command, and like them.
+        self.block_button("jump", self.palette.muted.into(), None, arrow)
             .debug_selector(|| "jump".into())
             .absolute()
-            .top(px(room - BUTTON - 10.0))
-            .right(px(20.0))
-            .size(px(BUTTON))
-            .rounded_md()
-            .border_1()
-            .border_color(self.color(self.palette.outline))
-            .bg(panel)
-            .hover(move |style| style.bg(over))
-            .shadow_md()
-            .occlude()
-            .cursor_pointer()
+            .bottom(px(MARGIN))
+            .right(px(MARGIN))
             .tooltip(tip(text, &self.palette))
-            .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                window.prevent_default();
-                cx.stop_propagation();
-            })
             .on_click(cx.listener(|view, _, _, cx| {
                 view.with_screen(SessionScreen::scroll_to_bottom, cx);
             }))
-            .child(
-                canvas(
-                    |_, _, _| {},
-                    move |bounds, (), window, _| arrow(bounds, color, window),
-                )
-                .size_full(),
-            )
     }
 }
 
@@ -221,11 +194,11 @@ impl TerminalView {
 fn arrow(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
     let at = |x: f32, y: f32| bounds.center() + point(px(x), px(y));
     for stroke in [
-        [at(0.0, -7.0), at(0.0, 3.0), at(0.0, 3.0)],
-        [at(-3.5, -0.5), at(0.0, 3.0), at(3.5, -0.5)],
-        [at(-6.0, 7.0), at(0.0, 7.0), at(6.0, 7.0)],
+        [at(0.0, -5.5), at(0.0, 2.0), at(0.0, 2.0)],
+        [at(-3.0, -1.0), at(0.0, 2.0), at(3.0, -1.0)],
+        [at(-5.0, 5.5), at(0.0, 5.5), at(5.0, 5.5)],
     ] {
-        let mut path = PathBuilder::stroke(px(1.5));
+        let mut path = PathBuilder::stroke(px(1.3));
         path.add_polygon(&stroke, false);
         if let Ok(path) = path.build() {
             window.paint_path(path, color);

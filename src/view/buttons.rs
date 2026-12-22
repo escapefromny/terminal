@@ -14,7 +14,7 @@ use crate::session::SessionScreen;
 const WIDTH: f32 = 22.0;
 const GAP: f32 = 4.0;
 /// Between the last button and the edge.
-const MARGIN: f32 = 12.0;
+pub(super) const MARGIN: f32 = 12.0;
 
 impl TerminalView {
     /// How far down the view a number of buttons fit beside a block's command: on its first row in
@@ -87,7 +87,7 @@ impl TerminalView {
             .children(more)
     }
 
-    fn block_button(
+    pub(super) fn block_button(
         &self,
         id: impl Into<ElementId>,
         color: Hsla,

@@ -149,9 +149,9 @@ impl TerminalView {
                     .w_full()
                     .h(px(room))
                     .overflow_hidden()
-                    .children(rows),
+                    .children(rows)
+                    .children(is_away.then(|| self.jump_button(window, cx))),
             )
-            .children(is_away.then(|| self.jump_button(room, window, cx)))
             .children(self.render_scrollbar(extent, cx))
             .children(self.render_bar(cx))
     }
