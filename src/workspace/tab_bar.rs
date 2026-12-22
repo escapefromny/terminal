@@ -1,11 +1,14 @@
 //! Draws the tab bar, which is also the window's title bar.
 
+use std::time::Instant;
+
 use gpui::{
-    Context, Div, ElementId, Hsla, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels,
-    Stateful, Styled, Window, div, prelude::*, px,
+    AnyElement, Context, Div, ElementId, Hsla, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement, Pixels, Stateful, Styled, Window, div, prelude::*, px,
 };
 
-use super::{Tab, Workspace};
+use super::{Tab, Workspace, dragging};
+use crate::tab_drag::TabStrip;
 use crate::title_bar::{self, Ends};
 
 const TAB_WIDTH: Pixels = px(220.0);
@@ -21,12 +24,8 @@ impl Workspace {
         let idle = Hsla::from(self.palette.selection);
         let window_buttons =
             |side: &[_]| title_bar::buttons(side, active, idle, |window, _| window.remove_window());
-        let tabs: Vec<_> = self
-            .tabs
-            .iter()
-            .enumerate()
-            .map(|(index, tab)| self.render_tab(index, tab, cx).into_any_element())
-            .collect();
+        let tabs = self.render_tabs(window, cx);
+        let (strip, count) = (self.strip.clone(), self.tabs.len());
 
         div()
             .id("tab-bar")
@@ -36,13 +35,14 @@ impl Workspace {
             .h(title_bar::HEIGHT)
             .bg(Hsla::from(self.palette.bar))
             .text_size(px(12.0))
-            // Every part of the bar moves the window, tabs included. Buttons keep their presses.
+            .child(dragging::listener(cx.entity()))
+            // Tabs and buttons handle their own presses; the rest of the bar moves the window.
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|workspace, event: &MouseDownEvent, window, _| {
                     // Otherwise the click's default handling takes focus from the terminal.
                     window.prevent_default();
-                    workspace.drag.press(event.position);
+                    workspace.drag.press(event.position, None);
                 }),
             )
             .children(window_buttons(&ends.left))
@@ -52,8 +52,20 @@ impl Workspace {
                     .flex()
                     .h_full()
                     .min_w_0()
-                    .overflow_hidden()
-                    .children(tabs),
+                    .on_children_prepainted(move |bounds, _, _| {
+                        if let Some(bounds) = bounds.first() {
+                            strip.set(TabStrip::new(*bounds, count));
+                        }
+                    })
+                    .child(
+                        div()
+                            .relative()
+                            .flex()
+                            .h_full()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .children(tabs),
+                    ),
             )
             .child(
                 div().flex_none().px_1().child(
@@ -73,17 +85,49 @@ impl Workspace {
             .children(window_buttons(&ends.right))
     }
 
-    fn render_tab(&self, index: usize, tab: &Tab, cx: &mut Context<Self>) -> impl IntoElement {
+    /// Tabs in their slots, except that one being dragged leaves a gap and is drawn last, over
+    /// the others.
+    fn render_tabs(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let strip = self.strip.get();
+        let now = Instant::now();
+        let floating = self.drag.floating(strip);
+        let mut on_top = None;
+        let mut sliding = false;
+        let mut tabs = Vec::with_capacity(self.tabs.len() + 1);
+
+        for (index, tab) in self.tabs.iter().enumerate() {
+            let element = self.render_tab(index, tab, cx);
+            if let Some((_, left)) = floating.filter(|(id, _)| *id == tab.view.entity_id()) {
+                tabs.push(div().w(TAB_WIDTH).min_w_0().h_full().into_any_element());
+                on_top = Some(element.absolute().left(left).w(strip.tab_width));
+                continue;
+            }
+            let offset = tab.slide.and_then(|slide| slide.offset(now));
+            sliding |= offset.is_some();
+            let element = element.relative().left(offset.unwrap_or_default());
+            tabs.push(element.into_any_element());
+        }
+        tabs.extend(on_top.map(IntoElement::into_any_element));
+
+        if sliding {
+            window.request_animation_frame();
+        }
+        tabs
+    }
+
+    fn render_tab(&self, index: usize, tab: &Tab, cx: &mut Context<Self>) -> Stateful<Div> {
         let active = index == self.tabs.active_index();
         let (background, text) = if active {
             (self.palette.background, self.palette.ansi[14])
         } else {
             (self.palette.bar, self.palette.muted)
         };
-        let group = format!("tab-{index}");
+        // Follows the tab when it moves, so it keeps its hover state.
+        let id = tab.view.entity_id();
+        let group = format!("tab-{id}");
 
         div()
-            .id(("tab", index))
+            .id(("tab", id))
             .debug_selector(|| format!("tab-{index}"))
             .group(group.clone())
             .flex()
@@ -98,8 +142,12 @@ impl Workspace {
             .text_color(Hsla::from(text))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |workspace, _, window, cx| {
+                cx.listener(move |workspace, event: &MouseDownEvent, window, cx| {
+                    // Otherwise the click's default handling takes focus from the terminal.
+                    window.prevent_default();
+                    cx.stop_propagation();
                     workspace.select_tab(index, window, cx);
+                    workspace.press_tab(index, event.position);
                 }),
             )
             .on_mouse_down(
@@ -116,7 +164,7 @@ impl Workspace {
                     .child(tab.view.read(cx).title()),
             )
             .child(
-                self.bar_button(("close-tab", index), "×")
+                self.bar_button(("close-tab", id), "×")
                     .debug_selector(|| format!("close-tab-{index}"))
                     .when(!active, |button| {
                         button

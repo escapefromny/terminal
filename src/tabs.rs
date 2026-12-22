@@ -62,6 +62,24 @@ impl<T> TabList<T> {
         self.active = self.items.len().saturating_sub(1);
     }
 
+    /// Moves a tab to another position. The same tab stays showing.
+    pub fn reorder(&mut self, from: usize, to: usize) {
+        if from >= self.items.len() || to >= self.items.len() {
+            return;
+        }
+        let item = self.items.remove(from);
+        self.items.insert(to, item);
+        self.active = if self.active == from {
+            to
+        } else if from < self.active && self.active <= to {
+            self.active - 1
+        } else if to <= self.active && self.active < from {
+            self.active + 1
+        } else {
+            self.active
+        };
+    }
+
     pub fn active(&self) -> Option<&T> {
         self.items.get(self.active)
     }
@@ -76,6 +94,10 @@ impl<T> TabList<T> {
 
     pub fn iter(&self) -> std::slice::Iter<'_, T> {
         self.items.iter()
+    }
+
+    pub fn iter_mut(&mut self) -> std::slice::IterMut<'_, T> {
+        self.items.iter_mut()
     }
 
     pub fn len(&self) -> usize {
@@ -147,6 +169,33 @@ mod tests {
         tabs.select_last();
         assert_eq!(tabs.active(), None);
         assert_eq!(tabs.len(), 0);
+    }
+
+    #[test]
+    fn reordering_moves_one_tab_and_keeps_the_active_one() {
+        for from in 0..4 {
+            for to in 0..4 {
+                for active in 0..4 {
+                    let mut tabs = tabs("abcd", active);
+                    let showing = *tabs.active().unwrap();
+                    let mut expected: Vec<char> = "abcd".chars().collect();
+                    let moved = expected.remove(from);
+                    expected.insert(to, moved);
+
+                    tabs.reorder(from, to);
+                    assert!(tabs.iter().eq(&expected), "{from} {to}");
+                    assert_eq!(tabs.active(), Some(&showing), "{from} {to} {active}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn reordering_past_the_end_changes_nothing() {
+        let mut tabs = tabs("abc", 1);
+        tabs.reorder(0, 3);
+        tabs.reorder(3, 0);
+        assert_eq!(tabs.iter().collect::<String>(), "abc");
     }
 
     #[test]

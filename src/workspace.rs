@@ -1,19 +1,23 @@
 //! A window's contents: the tab bar and the terminal that is showing.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    Action, Context, Entity, Hsla, IntoElement, MouseMoveEvent, ParentElement, PromptLevel, Render,
+    Action, Context, Entity, EntityId, Hsla, IntoElement, ParentElement, PromptLevel, Render,
     Styled, Subscription, Window, actions, div, prelude::*, size,
 };
 
 use crate::element::{cell_size, grid_size};
 use crate::palette::Palette;
 use crate::session::{GridSize, SessionOptions};
+use crate::tab_drag::{BarDrag, Slide, TabStrip};
 use crate::tabs::TabList;
-use crate::title_bar::{self, ButtonSource, WindowDrag};
+use crate::title_bar::{self, ButtonSource};
 use crate::view::{PADDING, TerminalEvent, TerminalView};
 
+mod dragging;
 mod tab_bar;
 
 actions!(
@@ -28,6 +32,7 @@ pub struct SelectTab(pub usize);
 
 struct Tab {
     view: Entity<TerminalView>,
+    slide: Option<Slide>,
     _events: Subscription,
 }
 
@@ -36,7 +41,9 @@ pub struct Workspace {
     palette: Arc<Palette>,
     options: SessionOptions,
     button_source: ButtonSource,
-    drag: WindowDrag,
+    drag: BarDrag<EntityId>,
+    /// Where the tabs were last drawn.
+    strip: Rc<Cell<TabStrip>>,
 }
 
 impl Workspace {
@@ -52,7 +59,8 @@ impl Workspace {
             palette: Arc::new(Palette::solarized_dark()),
             options,
             button_source,
-            drag: WindowDrag::default(),
+            drag: BarDrag::default(),
+            strip: Rc::default(),
         };
         cx.observe_button_layout_changed(window, |_, _, cx| cx.notify())
             .detach();
@@ -95,6 +103,7 @@ impl Workspace {
         let events = cx.subscribe_in(&view, window, Self::terminal_event);
         self.tabs.open(Tab {
             view,
+            slide: None,
             _events: events,
         });
         self.active_changed(window, cx);
@@ -187,12 +196,6 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|workspace, tab: &SelectTab, window, cx| {
                 workspace.select_tab(tab.0, window, cx);
-            }))
-            // Watched from here because a quick drag can leave the bar before it counts as one.
-            .on_mouse_move(cx.listener(|workspace, event: &MouseMoveEvent, window, _| {
-                if workspace.drag.moved(event.position, event.pressed_button) {
-                    window.start_window_move();
-                }
             }))
             .child(self.render_tab_bar(window, cx))
             .child(

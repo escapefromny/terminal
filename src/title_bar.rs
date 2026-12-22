@@ -97,38 +97,6 @@ impl Ends {
     }
 }
 
-/// Tells a drag from a click, so pressing a tab can both show it and move the window.
-#[derive(Debug, Default)]
-pub struct WindowDrag {
-    pressed_at: Option<Point<Pixels>>,
-}
-
-impl WindowDrag {
-    const THRESHOLD: f32 = 4.0;
-
-    pub fn press(&mut self, position: Point<Pixels>) {
-        self.pressed_at = Some(position);
-    }
-
-    /// Returns true once per press, when the pointer has moved far enough to mean it. The system
-    /// takes over from there and we may never see the release.
-    pub fn moved(&mut self, position: Point<Pixels>, pressed: Option<MouseButton>) -> bool {
-        if pressed != Some(MouseButton::Left) {
-            self.pressed_at = None;
-            return false;
-        }
-        let Some(start) = self.pressed_at else {
-            return false;
-        };
-        let distance = (position - start).magnitude() as f32;
-        let started = distance >= Self::THRESHOLD;
-        if started {
-            self.pressed_at = None;
-        }
-        started
-    }
-}
-
 /// Does what a double-click on a title bar does on this desktop.
 pub fn double_click(window: &Window) {
     if cfg!(target_os = "macos") {
@@ -280,27 +248,5 @@ mod tests {
         };
         let ends = drawn(&[Close, Minimize, Maximize], &[], supported);
         assert_eq!(ends.left, [Close]);
-    }
-
-    #[test]
-    fn a_drag_starts_once_past_the_threshold() {
-        let held = Some(MouseButton::Left);
-        let mut drag = WindowDrag::default();
-        drag.press(point(px(10.0), px(10.0)));
-        assert!(!drag.moved(point(px(12.0), px(11.0)), held));
-        assert!(drag.moved(point(px(10.0), px(15.0)), held));
-        assert!(!drag.moved(point(px(50.0), px(50.0)), held));
-    }
-
-    #[test]
-    fn moving_without_a_press_in_the_bar_does_nothing() {
-        let far = point(px(500.0), px(500.0));
-        let mut drag = WindowDrag::default();
-        assert!(!drag.moved(far, Some(MouseButton::Left)));
-
-        // The button came up somewhere we didn't see.
-        drag.press(point(px(0.0), px(0.0)));
-        assert!(!drag.moved(far, None));
-        assert!(!drag.moved(far, Some(MouseButton::Left)));
     }
 }
