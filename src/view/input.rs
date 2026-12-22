@@ -8,6 +8,7 @@ use crate::screen::selection::Spot;
 impl TerminalView {
     /// Types text, in place of any that is selected at the prompt.
     pub fn type_text(&mut self, text: Vec<u8>, cx: &mut Context<Self>) {
+        self.close_recall(cx);
         let mut keys = self.erase_selected();
         keys.extend(text);
         self.type_bytes(keys, cx);

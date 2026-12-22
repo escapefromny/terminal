@@ -193,6 +193,12 @@ impl SettingsView {
                     apply(cx, |it| it.pinned_prompt = !it.pinned_prompt);
                 }),
             ))
+            .child(self.row(
+                "Remember commands, and list them for the up arrow",
+                self.switch("history", chosen.history, |_, cx| {
+                    apply(cx, |it| it.history = !it.history);
+                }),
+            ))
             .child(self.row("Cursor", div().flex().gap_5().children(choices)))
             .child(self.row(
                 "Blinking cursor",

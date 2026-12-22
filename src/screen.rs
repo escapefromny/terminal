@@ -14,6 +14,7 @@ use alacritty_terminal::term::cell::Cell;
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::CursorStyle;
 
+use crate::history::{self, Entry};
 use crate::marks::{Mark, Whereabouts};
 
 mod command;
@@ -138,6 +139,8 @@ pub struct Screen<L> {
     at_prompt: bool,
     /// Where what is typed at the prompt begins, if the shell says.
     input_start: Option<rows::Place>,
+    /// Commands that have started, for the history to take.
+    started: Vec<Entry>,
     /// Whether to keep the prompt at the bottom of the view.
     pins_prompt: bool,
     /// Where the screen was last cleared. Following the output never shows anything above it.
@@ -172,6 +175,7 @@ impl<L: EventListener> Screen<L> {
             running: false,
             at_prompt: false,
             input_start: None,
+            started: Vec::new(),
             pins_prompt: false,
             cleared_at: (0, 0),
             scroll: Scroll::Bottom,
@@ -258,6 +262,13 @@ impl<L: EventListener> Screen<L> {
                 self.input_start = Some((row, point.column.0));
             }
             Mark::CommandStart { command } => {
+                if let Some(command) = &command {
+                    self.started.push(Entry {
+                        command: command.clone(),
+                        time: Some(history::now()),
+                        folder: self.live.whereabouts.folder.clone(),
+                    });
+                }
                 let grid = self.term.grid();
                 self.live.command = command;
                 self.live.output_row = grid.history_size() + grid.cursor.point.line.0 as usize;
@@ -285,6 +296,10 @@ impl<L: EventListener> Screen<L> {
                 self.cleared(0);
             }
         }
+    }
+
+    pub fn take_started(&mut self) -> Vec<Entry> {
+        std::mem::take(&mut self.started)
     }
 
     /// The command that is running, if the shell says there is one.

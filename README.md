@@ -53,6 +53,16 @@ always. We send it the arrow keys and backspaces that do the same.
 
 This needs a shell that marks where its prompt ends (OSC 133;B). Ours has zsh do so.
 
+## History
+
+Up at the prompt lists earlier commands, or those that start with what is typed. Up and Down go
+through them, and the one that is picked is in the line to run or change. Escape brings back what was
+there.
+
+They come from every window and stay in `~/.local/state/escapefromny/terminal-history` (or under
+`XDG_STATE_HOME`), which only you can read. It starts out as zsh's own history, read once. A command
+typed with a space in front isn't kept. With `history = false` nothing is, and Up is the shell's.
+
 ## Scrolling
 
 The prompt stays at the bottom while the blocks scroll above it, so there can be typing at one while
@@ -104,6 +114,7 @@ minimum_contrast = true
 
 [prompt]
 pinned = true        # at the bottom
+history = true
 
 [cursor]
 shape = "block"      # or "bar" or "underline"
@@ -176,6 +187,7 @@ Off the Mac, Ctrl-V pastes too, except in full-screen programs, which get it the
 | `title_bar.rs` | Window buttons and the space kept free for grabbing the window |
 | `window_frame.rs` | Shadow, rounded corners and resizing where the desktop leaves them to us |
 | `prompt.rs` | The dialog for a question, where the desktop doesn't have one |
+| `history.rs`, `history/` | The commands that have been run |
 | `settings.rs`, `settings/` | What the user chose, and its file |
 | `settings_view.rs`, `settings_view/` | The settings tab |
 | `palette.rs`, `palette/`, `theme.rs` | Colors, keeping text readable, and the themes |

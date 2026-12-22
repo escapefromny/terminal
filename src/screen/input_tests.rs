@@ -170,3 +170,41 @@ fn nothing_happens_away_from_a_prompt() {
         None
     );
 }
+
+#[test]
+fn what_is_typed_can_be_read() {
+    let shell = typed("abcdefghijklmnopqrstuvwxyz");
+    let text = shell.screen.typed();
+    assert_eq!(text.as_deref(), Some("abcdefghijklmnopqrstuvwxyz"));
+    assert!(shell.screen.is_one_line(), "it only wraps");
+    assert_eq!(typed("").screen.typed().as_deref(), Some(""));
+    assert_eq!(Shell::new().screen.typed(), None);
+
+    let mut shell = typed("one\r\ntwo\x1b[3D");
+    assert_eq!(shell.screen.typed().as_deref(), Some("one\ntwo"));
+    assert!(!shell.screen.is_one_line());
+    assert_eq!(
+        shell.screen.move_to_end().unwrap(),
+        RIGHT.repeat(3).as_bytes()
+    );
+    // Nor from its first line, or the second would be left behind.
+    shell.write("\x1b[A\x1b[3C");
+    assert!(!shell.screen.is_one_line());
+}
+
+#[test]
+fn commands_are_noted_as_they_start() {
+    let mut shell = pinned_to("/work");
+    shell.start("make");
+    let started = shell.screen.take_started();
+    assert_eq!(started.len(), 1);
+    assert_eq!(started[0].command, "make");
+    assert_eq!(started[0].folder.as_deref(), Some("/work"));
+    assert!(shell.screen.take_started().is_empty());
+}
+
+fn pinned_to(folder: &str) -> Shell {
+    let mut shell = Shell::new();
+    shell.write(&format!("\x1b]133;A;cwd={folder}\x07$ "));
+    shell
+}

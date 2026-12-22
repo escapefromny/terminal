@@ -49,6 +49,7 @@ pub(super) const TEMPLATE: &str = "\
 
 [prompt]
 # pinned = false
+# history = false
 
 [cursor]
 # shape = \"bar\"
@@ -82,6 +83,8 @@ pub struct Settings {
     pub minimum_contrast: bool,
     /// Whether the prompt stays at the bottom while everything else scrolls.
     pub pinned_prompt: bool,
+    /// Whether to remember commands and list them for the up arrow.
+    pub history: bool,
     pub cursor: CursorShape,
     pub blink: bool,
     /// Whether windows open at the next two rather than at the usual size.
@@ -107,6 +110,7 @@ impl Default for Settings {
             line_height: 1.0,
             minimum_contrast: true,
             pinned_prompt: true,
+            history: true,
             cursor: CursorShape::Block,
             blink: false,
             custom_size: false,
@@ -172,11 +176,12 @@ impl Settings {
         ]
     }
 
-    fn switches(&mut self) -> [(&'static str, &'static str, &mut bool); 6] {
+    fn switches(&mut self) -> [(&'static str, &'static str, &mut bool); 7] {
         [
             ("theme", "follow_system", &mut self.follow_system),
             ("font", "minimum_contrast", &mut self.minimum_contrast),
             ("prompt", "pinned", &mut self.pinned_prompt),
+            ("prompt", "history", &mut self.history),
             ("cursor", "blink", &mut self.blink),
             ("window", "custom_size", &mut self.custom_size),
             ("background", "blur", &mut self.blur),

@@ -117,6 +117,7 @@ impl TerminalView {
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.focus_handle, cx);
+        self.close_recall(cx);
         let Some(hit) = self.hit(event.position, true) else {
             return;
         };

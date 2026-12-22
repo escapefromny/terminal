@@ -6,6 +6,7 @@ mod blocks;
 mod closing;
 mod control_c;
 mod editing;
+mod history_list;
 mod menu;
 mod new_tab;
 mod new_window;

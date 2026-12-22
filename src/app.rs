@@ -2,6 +2,7 @@
 
 use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, actions};
 
+use crate::history;
 use crate::prompt;
 use crate::session::SessionOptions;
 use crate::settings::{self, Settings};
@@ -29,6 +30,9 @@ pub fn run() {
         handle_without_window(cx);
         if let Some(path) = settings::default_path() {
             settings::install(path, cx);
+        }
+        if let Some(path) = history::default_path() {
+            history::install(path, cx);
         }
         handle_text_size(cx);
         cx.on_window_closed(|cx, _| {

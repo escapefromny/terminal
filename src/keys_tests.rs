@@ -156,3 +156,16 @@ fn control_v_pastes_where_nothing_else_needs_it() {
     assert!(!is("ctrl-v", false, KeyStyle::Mac));
     assert!(!is("ctrl-shift-v", false, KeyStyle::Pc));
 }
+
+#[test]
+fn a_line_is_replaced_from_its_end() {
+    let replaced = |line, text, mode| String::from_utf8(replace_line(line, text, mode)).unwrap();
+    let none = TermMode::empty();
+    assert_eq!(replaced("é漢", "ls", none), "\x7f\x7fls\x1b[D\x1b[C");
+    assert_eq!(replaced("ls", "", none), "\x7f\x7f");
+    let modes = TermMode::BRACKETED_PASTE | TermMode::APP_CURSOR;
+    assert_eq!(
+        replaced("", "a\nb", modes),
+        "\x1b[200~a\nb\x1b[201~\x1bOD\x1bOC"
+    );
+}

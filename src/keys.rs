@@ -199,6 +199,23 @@ pub fn encode_paste(text: &str, mode: TermMode) -> Vec<u8> {
     }
 }
 
+/// Puts other text in a shell's line, whose cursor is at the end of what is there.
+pub fn replace_line(line: &str, text: &str, mode: TermMode) -> Vec<u8> {
+    // More than it takes does no harm, as when the shell removes an accent along with its letter.
+    let mut keys = vec![0x7f; line.chars().count()];
+    if !text.is_empty() {
+        keys.extend(encode_paste(text, mode));
+        // zsh highlights what was pasted until the cursor moves.
+        let introducer = if mode.contains(TermMode::APP_CURSOR) {
+            b'O'
+        } else {
+            b'['
+        };
+        keys.extend([0x1b, introducer, b'D', 0x1b, introducer, b'C']);
+    }
+    keys
+}
+
 #[cfg(test)]
 #[path = "keys_tests.rs"]
 mod tests;

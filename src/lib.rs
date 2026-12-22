@@ -6,6 +6,7 @@ pub mod feed;
 mod field;
 pub mod frame;
 mod glyphs;
+pub mod history;
 pub mod keys;
 pub mod marks;
 pub mod mouse;

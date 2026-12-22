@@ -43,7 +43,7 @@ fn nothing_said_means_the_defaults() {
 fn everything_is_read() {
     let (settings, problems) = read(
         "font = { family = \"Hack\", size = 14.5, minimum_contrast = false, weight = 500, line_height = 1.2 }\n\
-         [prompt]\npinned = false\n\
+         [prompt]\npinned = false\nhistory = false\n\
          [cursor]\nshape = \"underline\"\nblink = true\n\
          [window]\ncustom_size = true\ncolumns = 100\nrows = 30\n\
          [background]\nopacity = 0.85\nblur = true\n\
@@ -58,6 +58,7 @@ fn everything_is_read() {
         font_weight: 500.0,
         line_height: 1.2,
         pinned_prompt: false,
+        history: false,
         cursor: CursorShape::Underline,
         blink: true,
         custom_size: true,

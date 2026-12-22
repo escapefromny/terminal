@@ -139,6 +139,27 @@ impl<L: EventListener> Screen<L> {
         }
     }
 
+    /// The text at the prompt, or `None` if there is no telling.
+    pub fn typed(&self) -> Option<String> {
+        let (start, end) = self.input()?;
+        Some(rows::text(self.term.grid(), start, end))
+    }
+
+    /// Whether the text at the prompt is a single line, however many rows that takes, with nothing
+    /// below it. Up and Down have other uses in longer text and in menus.
+    pub fn is_one_line(&self) -> bool {
+        let grid = self.term.grid();
+        self.input().is_some_and(|(start, end)| {
+            let wraps = (start.0..end.0).all(|row| rows::wraps(grid, row));
+            wraps && rows::used(grid) <= end.0 + 1
+        })
+    }
+
+    /// What to send to put the cursor at the end of the text at the prompt.
+    pub fn move_to_end(&self) -> Option<Vec<u8>> {
+        Some(self.arrows(self.input()?.1))
+    }
+
     /// The part of the text that is selected.
     fn selected_input(&self) -> Option<(Place, Place)> {
         let (start, end) = self.input()?;

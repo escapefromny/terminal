@@ -369,3 +369,49 @@ fn a_line_that_wraps_can_be_edited_too() {
         &format!("X{long}"),
     );
 }
+
+#[test]
+fn a_line_can_be_replaced_without_a_trace() {
+    use alacritty_terminal::term::cell::Flags;
+
+    let mut zsh = Zsh::start("replace", PLAIN);
+    type_at(&mut zsh, "echo é漢".as_bytes(), "echo é漢");
+    let replace = |zsh: &mut Zsh, line: &str, text: &str| {
+        let mode = *zsh.session.screen.lock().term.mode();
+        let keys = terminal::keys::replace_line(line, text, mode);
+        zsh.session.write(keys);
+    };
+    let two_lines = "for i in 1 2\ndo echo $i; done";
+    replace(&mut zsh, "echo é漢", two_lines);
+    replace(&mut zsh, two_lines, "echo 'hi!  there'");
+    zsh.wait("the new line", |zsh| {
+        zsh.last().ends_with("% echo 'hi!  there'")
+    });
+    zsh.wait("no highlight", |zsh| {
+        let screen = zsh.session.screen.lock();
+        let grid = screen.block(screen.count() - 1).grid;
+        let mut cells = grid.display_iter();
+        !cells.any(|cell| cell.flags.contains(Flags::INVERSE))
+    });
+    let typed = zsh.session.screen.lock().typed();
+    assert_eq!(typed.as_deref(), Some("echo 'hi!  there'"));
+}
+
+#[test]
+fn commands_are_noted_with_their_folder() {
+    let mut zsh = Zsh::start("noted", PLAIN);
+    zsh.run("cd /usr");
+    zsh.session.write(b" secret=1\r".to_vec());
+    zsh.wait("the second", |zsh| zsh.blocks().len() == 2);
+    zsh.run("true");
+    let started = zsh.session.screen.lock().take_started();
+    let noted: Vec<_> = started
+        .iter()
+        .map(|entry| (entry.command.as_str(), entry.folder.as_deref().unwrap()))
+        .collect();
+    // The history leaves out the one with a space, which has to still be there for that.
+    assert_eq!(
+        noted,
+        [("cd /usr", "/"), (" secret=1", "/usr"), ("true", "/usr")]
+    );
+}

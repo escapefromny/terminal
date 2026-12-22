@@ -19,6 +19,7 @@ use crate::screen::BlockId;
 use crate::session::{GridSize, Session, SessionEvent, SessionOptions, SessionScreen};
 use crate::settings;
 use blink::Blink;
+use recall::Recall;
 use scrollbar::Scrollbar;
 
 mod bar;
@@ -31,6 +32,7 @@ mod input;
 mod menu;
 mod overlay;
 mod pointer;
+mod recall;
 mod render;
 mod scrollbar;
 pub(crate) mod tip;
@@ -109,6 +111,7 @@ pub struct TerminalView {
     scrollbar: Scrollbar,
     bar: Option<Bar>,
     menu: Option<BlockMenu>,
+    recall: Option<Recall>,
     _events: Task<()>,
 }
 
@@ -165,6 +168,7 @@ impl TerminalView {
             blink: Blink::default(),
             bar: None,
             menu: None,
+            recall: None,
             _events: task,
         }
     }
@@ -222,6 +226,7 @@ impl TerminalView {
         self.session
             .resize(grid_in(layout.bounds.size, layout.cell));
         self.session.begin_frame();
+        self.remember_commands(cx);
         let focused = self.has_focus(window);
         let cursor_shows = self.cursor_shows(focused, cx);
         let viewing = Viewing {
@@ -245,7 +250,10 @@ impl TerminalView {
 
     fn session_event(&mut self, event: SessionEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
-            SessionEvent::Changed => cx.notify(),
+            SessionEvent::Changed => {
+                self.remember_commands(cx);
+                cx.notify();
+            }
             SessionEvent::Title(title) => {
                 self.title = title
                     .map(|title| title.trim().to_owned())
@@ -255,7 +263,10 @@ impl TerminalView {
             }
             SessionEvent::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             SessionEvent::Bell => window.play_system_bell(),
-            SessionEvent::Exited => cx.emit(TerminalEvent::Exited),
+            SessionEvent::Exited => {
+                self.remember_commands(cx);
+                cx.emit(TerminalEvent::Exited);
+            }
         }
     }
 
@@ -295,6 +306,10 @@ impl TerminalView {
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         // Keys that a field or menu inside has no use for aren't meant for the shell either.
         if !self.focus_handle.is_focused(window) {
+            return;
+        }
+        if self.recall_key(event, cx) {
+            cx.stop_propagation();
             return;
         }
         if self.control_c(event, window, cx) {

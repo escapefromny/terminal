@@ -153,6 +153,7 @@ impl TerminalView {
                     .children(is_away.then(|| self.jump_button(window, cx))),
             )
             .children(self.render_scrollbar(extent, cx))
+            .children(self.render_recall(cx))
             .children(self.render_bar(cx))
     }
 
