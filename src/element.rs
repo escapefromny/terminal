@@ -4,8 +4,8 @@ use gpui::{
     App, Bounds, ContentMask, Corners, CursorStyle, DispatchPhase, Element, ElementId, Entity,
     Font, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId,
     MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, ShapedLine,
-    Size, StrikethroughStyle, Style, TextRun, UnderlineStyle, Window, fill, font, point, px,
-    relative, size,
+    Size, StrikethroughStyle, Style, TextRun, UnderlineStyle, Window, fill, font, px, relative,
+    size,
 };
 
 use crate::frame::{BlockFrame, Frame, TextStyle, Underline};
@@ -15,7 +15,10 @@ use crate::text_input::TerminalInput;
 use crate::view::{PADDING, TerminalView};
 use crate::window_frame::WindowFrame;
 
+mod layout;
 mod paint;
+
+pub use layout::GridLayout;
 
 const FONT_FAMILY: &str = if cfg!(target_os = "macos") {
     "Menlo"
@@ -51,33 +54,6 @@ pub fn grid_in(view: Size<Pixels>, cell: Size<Pixels>) -> GridSize {
         view.height - px(BLOCK_PADDING * 2.0),
     );
     grid_size(area, cell)
-}
-
-/// Where the terminal was last painted, for turning mouse positions into cells.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct GridLayout {
-    pub bounds: Bounds<Pixels>,
-    pub cell: Size<Pixels>,
-}
-
-impl GridLayout {
-    /// The bounds of some cells in a block.
-    fn cells(
-        &self,
-        block: &BlockFrame,
-        line: usize,
-        column: usize,
-        columns: usize,
-    ) -> Bounds<Pixels> {
-        let top = block.top + block.spacing.top_of(line, self.cell.height.into());
-        Bounds::new(
-            point(
-                self.bounds.left() + PADDING + self.cell.width * column as f32,
-                self.bounds.top() + px(top),
-            ),
-            size(self.cell.width * columns as f32, self.cell.height),
-        )
-    }
 }
 
 pub struct TerminalElement {
@@ -137,11 +113,16 @@ impl Element for TerminalElement {
         let layout = GridLayout {
             bounds: window.pixel_snap_bounds(bounds),
             cell: cell_size(window),
+            scale: window.scale_factor(),
         };
-        let (frame, composing) = self.view.update(cx, |view, _| {
+        let (mut frame, composing) = self.view.update(cx, |view, _| {
             let frame = view.capture(layout, window);
             (frame, view.composing().to_owned())
         });
+        // Scrolling can leave blocks partway through a pixel, which would blur the lines between.
+        for block in frame.blocks.iter_mut().chain(&mut frame.pinned) {
+            block.top = window.pixel_snap(px(block.top)).into();
+        }
 
         let shape = |text: String, style: &TextStyle| {
             let run = text_run(text.len(), style);

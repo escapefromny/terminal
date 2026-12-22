@@ -91,7 +91,8 @@ pub(super) fn contents(
         if symbol.is_some_and(|symbol| glyphs::paint(symbol, cell, color, window)) {
             continue;
         }
-        line(shaped, cell.origin, layout.cell.height, window, cx);
+        let origin = layout.text_origin(block, span.line, span.column);
+        line(shaped, origin, layout.cell.height, window, cx);
     }
     cursor_bounds
 }
