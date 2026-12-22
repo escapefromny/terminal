@@ -173,3 +173,42 @@ fn the_bar_stays_in_view(cx: &mut TestAppContext) {
         cx.simulate_keystrokes("escape");
     }
 }
+
+/// A command that goes on repeating what is typed at it.
+const RUNNING: &str = r"
+    printf '\033]133;A\007$ tail\r\n\033]133;C;cmdline_url=tail\007one\r\ntwo\r\n'
+    cat";
+
+#[gpui::test]
+fn a_running_command_can_be_filtered(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(RUNNING, cx);
+    wait_for_text(&workspace, "two", cx);
+    let shown = |cx: &mut VisualTestContext| -> Vec<String> {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        active(&workspace, cx).read_with(cx, |view, _| {
+            let screen = view.session().screen.lock();
+            let block = screen.block(0);
+            let row = |shown| {
+                let row = block.row_at(shown);
+                rows::text(block.grid, (row, 0), (row, usize::MAX))
+            };
+            (0..block.shown_rows()).map(row).collect()
+        })
+    };
+    cx.dispatch_action(FilterBlock);
+    assert_eq!(bar(&workspace, cx), Some(Purpose::Filter(0)));
+    cx.simulate_input("two");
+    assert_eq!(shown(cx), ["$ tail", "two", ""]);
+    cx.simulate_keystrokes("enter");
+    assert!(cx.debug_bounds("filter-0").is_some());
+
+    // The keyboard is back with the command, whose output keeps being filtered.
+    cx.simulate_input("three");
+    cx.simulate_keystrokes("enter");
+    cx.simulate_input("two more");
+    cx.simulate_keystrokes("enter");
+    // Once as it was typed and once from the command.
+    wait("the command's answer", cx, |cx| shown(cx).len() == 5);
+    assert_eq!(shown(cx), ["$ tail", "two", "two more", "two more", ""]);
+}

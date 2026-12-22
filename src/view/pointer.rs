@@ -79,7 +79,11 @@ impl TerminalView {
         let is_live = screen
             .block_by_id(live.id)
             .is_some_and(|block| std::ptr::eq(block.grid, grid));
-        let line = row_in(live) as i64 - grid.history_size() as i64;
+        // A filter may have moved the program's rows together.
+        let row = Some(row_in(live)).filter(|row| *row >= 0.0);
+        let row = row.zip(screen.block_by_id(live.id));
+        let row = row.map_or(-1, |(row, block)| block.row_at(row as usize) as i64);
+        let line = row - grid.history_size() as i64;
         let program = (is_live && line >= 0 && pinned.is_none())
             .then(|| ((line as usize).min(grid.screen_lines() - 1), column));
         Some(Hit {

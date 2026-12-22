@@ -29,9 +29,11 @@ impl<L: EventListener> Screen<L> {
         let Position { index, offset } = self.top();
         // A running program, or one that cleared the screen, laid out what is in view itself. Don't
         // cover any of it unless the user has gone looking further up.
-        let id = self.block(index).id;
+        // What a filter leaves was laid out by us, and has to say what it was filtered from.
+        let block = self.block(index);
+        let (id, filtered) = (block.id, block.filtered.is_some());
         let laid_out = id == self.live_id || (self.cleared_at.0 == id && self.cleared_at.1 > 0);
-        if laid_out && self.scroll == Scroll::Bottom {
+        if laid_out && !filtered && self.scroll == Scroll::Bottom {
             return None;
         }
 

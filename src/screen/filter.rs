@@ -1,8 +1,11 @@
-//! Showing only some lines of a finished block's output.
+//! Showing only some lines of a block's output.
+
+use std::ops::Range;
 
 use alacritty_terminal::event::EventListener;
-use alacritty_terminal::grid::Grid;
+use alacritty_terminal::grid::{Dimensions, Grid};
 use alacritty_terminal::term::cell::Cell;
+use regex::Regex;
 
 use super::scroll::{Position, Scroll};
 use super::search::{self, Match, Query};
@@ -21,63 +24,113 @@ pub struct Filter {
 #[derive(Debug)]
 pub struct Filtered {
     filter: Filter,
-    /// The rows to show, or `None` for all of them, as while the query is empty or invalid.
-    shown: Option<Vec<usize>>,
+    /// `None` while the query is empty or invalid.
+    regex: Option<Regex>,
+    /// The output's lines and whether the filter chose them.
+    lines: Vec<(Range<usize>, bool)>,
+    /// Rows before this one have been looked at and can't change.
+    settled: usize,
     matches: Vec<Match>,
-    /// How many lines it chose, not counting those around them.
-    chosen: usize,
+    /// The rows to show, or `None` for all of them.
+    shown: Option<Vec<usize>>,
+    stale: bool,
+}
+
+/// The rows of a block, as a filter sees them.
+#[derive(Clone, Copy)]
+pub(super) struct Rows<'a> {
+    pub grid: &'a Grid<Cell>,
+    pub output_row: usize,
+    pub count: usize,
+    /// Where the cursor is, if a program is still using it.
+    pub cursor: Option<usize>,
 }
 
 impl Filtered {
-    pub(super) fn new(
-        filter: Filter,
-        grid: &Grid<Cell>,
-        output_row: usize,
-        block_rows: usize,
-    ) -> Self {
+    pub(super) fn new(filter: Filter, rows: Rows) -> Self {
         let mut filtered = Self {
+            regex: filter.query.compile(),
             filter,
-            shown: None,
+            lines: Vec::new(),
+            settled: 0,
             matches: Vec::new(),
-            chosen: 0,
+            shown: None,
+            stale: true,
         };
-        filtered.apply(grid, output_row, block_rows);
+        filtered.update(rows);
         filtered
     }
 
-    /// Works out what to show, again if the block has been re-wrapped.
-    pub(super) fn apply(&mut self, grid: &Grid<Cell>, output_row: usize, block_rows: usize) {
+    pub(super) fn into_filter(self) -> Filter {
+        self.filter
+    }
+
+    /// Notes that there is new output.
+    pub(super) fn is_stale(&mut self) {
+        self.stale = true;
+    }
+
+    /// Forgets everything, as after rows have moved.
+    pub(super) fn restart(&mut self) {
+        self.lines.clear();
         self.matches.clear();
-        self.chosen = 0;
+        self.settled = 0;
         self.shown = None;
-        let Some(regex) = self.filter.query.compile() else {
+        self.stale = true;
+    }
+
+    /// Works out what to show. Only looks at what may have changed since last time: the lines that
+    /// are still on the program's screen, and new ones.
+    pub(super) fn update(&mut self, rows: Rows) {
+        let Some(regex) = self.regex.as_ref().filter(|_| self.stale) else {
             return;
         };
-        let output_row = output_row.min(block_rows);
-        let mut lines = Vec::new();
-        search::each_line(grid, output_row..block_rows, |line| {
+        self.stale = false;
+        let output_row = rows.output_row.min(rows.count);
+        let from = self.settled.max(output_row);
+        let kept = self.lines.partition_point(|(line, _)| line.start < from);
+        self.lines.truncate(kept);
+        let kept = self.matches.partition_point(|found| found.start.0 < from);
+        self.matches.truncate(kept);
+        search::each_line(rows.grid, from..rows.count, |line| {
             if !self.filter.invert {
-                self.matches.extend(line.matches(&regex));
+                self.matches.extend(line.matches(regex));
             }
-            lines.push((
-                line.rows.clone(),
-                line.is_match(&regex) != self.filter.invert,
-            ));
+            let chosen = line.is_match(regex) != self.filter.invert;
+            self.lines.push((line.rows.clone(), chosen));
         });
+        // Programs can only write below the history. A line can be partly in it.
+        let history = rows.grid.history_size();
+        let changing = self.lines.partition_point(|(line, _)| line.end <= history);
+        self.settled = self
+            .lines
+            .get(changing)
+            .map_or(rows.count, |(line, _)| line.start);
 
-        self.chosen = lines.iter().filter(|line| line.1).count();
         // The command always shows.
         let mut shown: Vec<usize> = (0..output_row).collect();
         let context = self.filter.context;
         let mut next = 0;
-        for (index, _) in lines.iter().enumerate().filter(|(_, line)| line.1) {
-            let end = (index + context + 1).min(lines.len());
-            for (rows, _) in &lines[index.saturating_sub(context).max(next)..end.max(next)] {
+        for (index, (line, chosen)) in self.lines.iter().enumerate() {
+            // So does the line a program is writing, which may be a question.
+            let current = rows.cursor.is_some_and(|row| line.contains(&row));
+            let around = match (chosen, current) {
+                (true, _) => context,
+                (false, true) => 0,
+                (false, false) => continue,
+            };
+            let end = (index + around + 1).min(self.lines.len());
+            for (rows, _) in &self.lines[index.saturating_sub(around).max(next)..end.max(next)] {
                 shown.extend(rows.clone());
             }
             next = next.max(end);
         }
         self.shown = Some(shown);
+    }
+
+    /// How many lines it chose, not counting those around them.
+    fn chosen(&self) -> usize {
+        self.lines.iter().filter(|line| line.1).count()
     }
 }
 
@@ -142,25 +195,68 @@ impl<L: EventListener> Screen<L> {
     /// How many lines a block's filter chose, or `None` while it isn't looking for anything.
     pub fn filter_count(&self, id: BlockId) -> Option<usize> {
         let filtered = self.block_by_id(id)?.filtered?;
-        filtered.shown.as_ref().map(|_| filtered.chosen)
+        filtered.shown.as_ref().map(|_| filtered.chosen())
     }
 
-    /// Filters a block, or stops. One in progress can't be filtered.
+    /// Whether a block can be filtered: a finished one, or a command that is running. A prompt or
+    /// a full-screen program can't.
+    pub fn can_filter(&self, id: BlockId) -> bool {
+        if self.is_live(id) {
+            return !self.is_full_screen() && (self.running || self.live_filter.is_some());
+        }
+        self.block_by_id(id).is_some()
+    }
+
+    /// Filters a block, or stops.
     pub fn set_filter(&mut self, id: BlockId, filter: Option<Filter>) {
+        if filter.is_some() && !self.can_filter(id) {
+            return;
+        }
         let top = self.top();
         let index = self.index_of(id);
         // Rows are counted at the current width.
         self.height(index);
-        let Some(block) = self.finished.get_mut(index).filter(|it| it.id == id) else {
+        if self.is_live(id) {
+            self.live_filter = filter.map(|it| Filtered::new(it, self.live_filter_rows()));
+        } else if let Some(block) = self.finished.get_mut(index).filter(|it| it.id == id) {
+            block.filtered = filter.map(|it| Filtered::new(it, block.filter_rows()));
+        } else {
             return;
-        };
-        block.filtered =
-            filter.map(|it| Filtered::new(it, &block.grid, block.info.output_row, block.rows));
+        }
         self.selection = None;
         self.restart_find();
         // What was at the top of the view may be gone, so show the block from its command.
         if top.index == index && top.offset > 0.0 && self.scroll != Scroll::Bottom {
             self.scroll_to(Position { index, offset: 0.0 });
+        }
+    }
+
+    fn live_filter_rows(&self) -> Rows<'_> {
+        let grid = self.term.grid();
+        Rows {
+            grid,
+            output_row: self.live.output_row,
+            count: self.live_rows(),
+            cursor: Some(grid.history_size() + grid.cursor.point.line.0 as usize),
+        }
+    }
+
+    /// Brings the filter on a running command up to date with what it has printed since.
+    pub(crate) fn update_filter(&mut self) {
+        if self.is_full_screen() {
+            return;
+        }
+        if let Some(mut filtered) = self.live_filter.take() {
+            filtered.update(self.live_filter_rows());
+            self.live_filter = Some(filtered);
+        }
+    }
+
+    /// Filters a running command again from the start, because its rows have moved.
+    pub(super) fn restart_filter(&mut self) {
+        if let Some(filtered) = &mut self.live_filter {
+            filtered.restart();
+            self.update_filter();
         }
     }
 }

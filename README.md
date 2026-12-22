@@ -25,7 +25,7 @@ terminal. Full-screen programs get the whole pane.
 | Cmd-Shift-C | Ctrl-Alt-C | Copy only its command |
 | Cmd-Option-Shift-C | Ctrl-Alt-O | Copy only its output |
 | Cmd-F | Ctrl-Shift-F | Find, in the selected block or else everywhere |
-| Option-Shift-F | Ctrl-Alt-F | Filter the selected block, or else the newest |
+| Option-Shift-F | Ctrl-Alt-F | Filter the selected block, or else the running or newest one |
 | Cmd-K | Ctrl-Shift-K | Clear finished blocks |
 | Right-click | Right-click | Everything above, and copy the folder or git branch it ran in |
 | Escape | Escape | Let go |
@@ -36,7 +36,8 @@ only once you scroll up, so nothing covers a program that draws its own screen.
 
 Filtering leaves a block's command and the lines that match, or don't, with any number of lines
 around them. Enter closes the bar and keeps the filter, Escape removes it. Copying takes only what
-is showing. Buttons for this and the menu are beside the command of the block under the mouse, if
+is showing. A command can be filtered while it runs, and then stays pinned so it is clear that
+something is hidden. The line it is writing always shows, in case it is a question. Buttons for this and the menu are beside the command of the block under the mouse, if
 there is space.
 
 ## Tabs and panes

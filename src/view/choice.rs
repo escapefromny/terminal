@@ -77,7 +77,7 @@ impl Choice {
             Self::CopyFolder => block.info.whereabouts.folder.is_some(),
             Self::CopyBranch => block.info.whereabouts.branch.is_some(),
             Self::Find => true,
-            Self::Filter => finished,
+            Self::Filter => screen.can_filter(id),
             Self::Clear => screen.count() > 1,
             Self::ClosePane => is_split,
         }

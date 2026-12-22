@@ -29,8 +29,12 @@ use find::Find;
 use scroll::Scroll;
 use selection::Selection;
 
-/// Most rows kept for one block beyond a screenful.
+/// How many rows to keep for one block beyond a screenful.
 const HISTORY: usize = 10_000;
+
+/// How far past that it can grow before it is cut back. Cutting renumbers every row, so it happens
+/// once in a while rather than for every line.
+const SLACK: usize = 2_000;
 
 /// Most rows kept in finished blocks. The oldest blocks go first.
 const MAX_FINISHED_ROWS: usize = 20_000;
@@ -77,8 +81,17 @@ impl Finished {
         self.grid.resize(true, lines, columns);
         self.rows = rows::used(&self.grid);
         self.info.output_row = rows::row_after_lines(&self.grid, before_output);
-        if let Some(filtered) = &mut self.filtered {
-            filtered.apply(&self.grid, self.info.output_row, self.rows);
+        if let Some(filtered) = self.filtered.take() {
+            self.filtered = Some(Filtered::new(filtered.into_filter(), self.filter_rows()));
+        }
+    }
+
+    fn filter_rows(&self) -> filter::Rows<'_> {
+        filter::Rows {
+            grid: &self.grid,
+            output_row: self.info.output_row,
+            count: self.rows,
+            cursor: None,
         }
     }
 }
@@ -98,6 +111,7 @@ pub struct Screen<L> {
     pub term: Term<L>,
     finished: VecDeque<Finished>,
     live: BlockInfo,
+    live_filter: Option<Filtered>,
     live_id: BlockId,
     /// Whether the shell marks its prompts, and if so whether a command is running.
     marked: bool,
@@ -117,13 +131,14 @@ pub struct Screen<L> {
 impl<L: EventListener> Screen<L> {
     pub fn new(size: &impl Dimensions, listener: L) -> Self {
         let config = Config {
-            scrolling_history: HISTORY,
+            scrolling_history: HISTORY + SLACK,
             ..Config::default()
         };
         Self {
             term: Term::new(config, size, listener),
             finished: VecDeque::new(),
             live: BlockInfo::default(),
+            live_filter: None,
             live_id: 0,
             marked: false,
             running: false,
@@ -161,7 +176,8 @@ impl<L: EventListener> Screen<L> {
                 grid: self.term.grid(),
                 rows: self.live_rows(),
                 info: &self.live,
-                filtered: None,
+                // A full-screen program has a screen of its own.
+                filtered: self.live_filter.as_ref().filter(|_| !self.is_full_screen()),
             },
         }
     }
@@ -236,6 +252,7 @@ impl<L: EventListener> Screen<L> {
     }
 
     fn cleared(&mut self, row: usize) {
+        self.restart_filter();
         self.cleared_at = (self.live_id, row);
         self.scroll = Scroll::Bottom;
         self.selection = None;
@@ -245,10 +262,19 @@ impl<L: EventListener> Screen<L> {
     /// Notices what output did that affects more than the emulator.
     pub fn output_written(&mut self) {
         let full_screen = self.is_full_screen();
-        // Once history is full, rows are numbered differently after every line.
-        let renumbered = !full_screen && self.term.grid().history_size() >= HISTORY;
+        let renumbered = !full_screen && self.term.grid().history_size() >= HISTORY + SLACK;
         if renumbered {
+            let grid = self.term.grid_mut();
+            grid.update_history(HISTORY);
+            grid.update_history(HISTORY + SLACK);
             self.live.output_row = 0;
+            if self.cleared_at.0 == self.live_id {
+                self.cleared_at.1 = self.cleared_at.1.saturating_sub(SLACK);
+            }
+            self.restart_filter();
+        }
+        if let Some(filtered) = &mut self.live_filter {
+            filtered.is_stale();
         }
         let touched = self
             .selected()
@@ -264,10 +290,11 @@ impl<L: EventListener> Screen<L> {
     fn finish_block(&mut self) {
         let rows = rows::used(self.term.grid());
         let info = std::mem::take(&mut self.live);
+        let filtered = self.live_filter.take();
         self.running = false;
 
         let (lines, columns) = (self.term.screen_lines(), self.term.columns());
-        let mut next = Grid::new(lines, columns, HISTORY);
+        let mut next = Grid::new(lines, columns, HISTORY + SLACK);
         next.cursor = self.term.grid().cursor.clone();
         next.cursor.point = Point::new(Line(0), Column(0));
         next.cursor.input_needs_wrap = false;
@@ -287,13 +314,15 @@ impl<L: EventListener> Screen<L> {
         grid.truncate();
 
         let id = self.live_id;
-        self.finished.push_back(Finished {
+        let mut block = Finished {
             id,
             grid,
             rows,
             info,
             filtered: None,
-        });
+        };
+        block.filtered = filtered.map(|it| Filtered::new(it.into_filter(), block.filter_rows()));
+        self.finished.push_back(block);
         self.live_id += 1;
         if self.cleared_at.0 == id && self.cleared_at.1 >= rows {
             self.cleared_at = (self.live_id, 0);
@@ -314,6 +343,7 @@ impl<L: EventListener> Screen<L> {
             self.selection = None;
             self.live.output_row = rows::row_after_lines(self.term.grid(), before_output);
         }
+        self.restart_filter();
     }
 }
 

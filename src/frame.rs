@@ -110,6 +110,7 @@ pub struct Viewing<'a> {
 impl Frame {
     pub fn capture<L: EventListener>(screen: &mut Screen<L>, viewing: Viewing) -> Self {
         screen.set_view(viewing.height, viewing.row_height);
+        screen.update_filter();
         screen.update_find();
         let (first, mut top) = if screen.is_full_screen() {
             // A full-screen program gets the whole view to itself.
@@ -128,6 +129,12 @@ impl Frame {
             let is_live = index + 1 == screen.count();
             let cursor = is_live.then(|| cursor(screen, viewing)).flatten();
             let block = screen.block(index);
+            let cursor = cursor
+                .filter(|cursor| block.is_shown(cursor.line))
+                .map(|cursor| Cursor {
+                    line: block.shown_at(cursor.line),
+                    ..cursor
+                });
             let row_at = |y: f32| ((y - top - BLOCK_PADDING) / viewing.row_height).max(0.0);
             let visible = row_at(0.0) as usize
                 ..(row_at(viewing.height).ceil() as usize).min(block.shown_rows());

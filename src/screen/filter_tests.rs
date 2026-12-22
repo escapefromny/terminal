@@ -138,13 +138,3 @@ fn filtering_shows_the_block_from_its_command() {
     let top = shell.screen.top();
     assert_eq!((top.index, top.offset), (0, 0.0));
 }
-
-#[test]
-fn a_block_in_progress_cannot_be_filtered() {
-    let mut shell = Shell::new();
-    shell.start("x");
-    shell.write("one\r\n");
-    shell.screen.set_filter(0, Some(matching("two")));
-    assert_eq!(shell.screen.filter(0), None);
-    assert_eq!(shell.screen.block(0).shown_rows(), 3);
-}

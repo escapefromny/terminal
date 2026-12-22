@@ -53,7 +53,7 @@ impl TerminalView {
             Purpose::Find(Some(_)) => ("Find in block", Filter::default()),
             Purpose::Filter(id) => {
                 let screen = self.session.screen.lock();
-                if screen.is_live(id) || screen.block_by_id(id).is_none() {
+                if !screen.can_filter(id) {
                     return;
                 }
                 let filter = screen.filter(id).cloned();

@@ -36,7 +36,7 @@ impl TerminalView {
         self.open_bar(Purpose::Find(scope), window, cx);
     }
 
-    /// Filters the selected block, or the newest one there is.
+    /// Filters the selected block, or else the command that is running, or the newest block.
     fn filter_block(&mut self, _: &FilterBlock, window: &mut Window, cx: &mut Context<Self>) {
         let open = match self.bar() {
             Some(Purpose::Filter(id)) => Some(id),
@@ -47,8 +47,10 @@ impl TerminalView {
             return;
         }
         let selected = screen.selected_block().map(|block| block.id);
-        let newest = screen.count().checked_sub(2);
-        let newest = newest.map(|index| screen.block(index).id);
+        let newest = (0..screen.count())
+            .rev()
+            .map(|index| screen.block(index).id);
+        let newest = newest.take(2).find(|id| screen.can_filter(*id));
         let block = open.or(selected).or(newest);
         drop(screen);
         if let Some(block) = block {

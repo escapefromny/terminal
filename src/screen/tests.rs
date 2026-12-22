@@ -11,6 +11,8 @@ use crate::session::GridSize;
 mod filter;
 #[path = "find_tests.rs"]
 mod find;
+#[path = "live_filter_tests.rs"]
+mod live_filter;
 #[path = "pinned_tests.rs"]
 mod pinned;
 

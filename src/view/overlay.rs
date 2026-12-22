@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use super::TerminalView;
+use super::pointer::Placed;
 use crate::palette::Rgb;
 use crate::screen::{BLOCK_PADDING, BlockId};
 
@@ -94,7 +95,7 @@ impl TerminalView {
         let placed = placed.filter(|it| self.pinned.is_none_or(|pinned| pinned.id != it.id));
         let rows: Vec<_> = pinned
             .chain(placed)
-            .filter(|it| !full_screen && !screen.is_live(it.id))
+            .filter(|it| !full_screen && screen.can_filter(it.id))
             .filter_map(|it| {
                 let filtered = screen.filter(it.id).is_some();
                 let wanted = hovered == Some(it.id) || selected == Some(it.id);
@@ -105,7 +106,7 @@ impl TerminalView {
                 // One that is filtered says so even if there is no room, since it is hiding things.
                 let (top, wanted) = match top {
                     Some(top) => (top, wanted),
-                    None if filtered => (it.top + BLOCK_PADDING, false),
+                    None if filtered => (self.top_of(it), false),
                     None => return None,
                 };
                 Some((it.id, top, wanted, filtered))
@@ -125,6 +126,13 @@ impl TerminalView {
             .overflow_hidden()
             .children(rows)
             .children(self.render_bar(cx))
+    }
+
+    /// The first place in view on a block, for when its command isn't.
+    fn top_of(&self, block: &Placed) -> f32 {
+        let row_height = self.layout.map_or(0.0, |layout| layout.cell.height.into());
+        let last = block.top + block.height - BLOCK_PADDING - row_height;
+        (block.top + BLOCK_PADDING).max(BLOCK_PADDING).min(last)
     }
 
     pub(super) fn color(&self, color: Rgb) -> Hsla {
