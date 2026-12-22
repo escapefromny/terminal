@@ -1,10 +1,11 @@
 //! Application setup: key bindings, menus and the window.
 
 use gpui::{
-    App, Bounds, KeyBinding, Menu, MenuItem, OsAction, TitlebarOptions, WindowBounds,
+    App, Bounds, KeyBinding, Menu, MenuItem, OsAction, Pixels, Size, TitlebarOptions, WindowBounds,
     WindowDecorations, WindowOptions, actions, prelude::*, px, size,
 };
 
+use crate::element::{cell_size, view_size};
 use crate::prompt;
 use crate::session::SessionOptions;
 use crate::settings::{self, Settings};
@@ -25,6 +26,11 @@ actions!(app, [Quit, LargerText, SmallerText, UsualTextSize]);
 const APP_NAME: &str = "Terminal";
 /// Desktops group windows by this, and cabbie will match it to treat us as a terminal.
 pub const APP_ID: &str = "org.escapefromny.Terminal";
+
+const MIN_SIZE: Size<Pixels> = Size {
+    width: px(320.0),
+    height: px(200.0),
+};
 
 pub fn run() {
     gpui_platform::application().run(|cx: &mut App| {
@@ -63,8 +69,23 @@ pub fn handle_text_size(cx: &mut App) {
     });
 }
 
+/// How large to open a window, not counting any shadow.
+pub fn window_size(cx: &App) -> Size<Pixels> {
+    let settings = settings::current(cx);
+    if !settings.custom_size {
+        return size(px(960.0), px(620.0));
+    }
+    let view = view_size(settings.columns, settings.rows, cell_size(cx));
+    let wanted = size(view.width, view.height + title_bar::HEIGHT);
+    let least = MIN_SIZE.max(&wanted);
+    match cx.primary_display() {
+        Some(display) => least.min(&display.bounds().size),
+        None => least,
+    }
+}
+
 fn open_window(cx: &mut App) {
-    let surface = WindowFrame::surface_for(size(px(960.0), px(620.0)));
+    let surface = WindowFrame::surface_for(window_size(cx));
     let bounds = Bounds::centered(None, surface, cx);
     let opening = cx.open_window(
         WindowOptions {
@@ -79,7 +100,7 @@ fn open_window(cx: &mut App) {
             window_decorations: Some(WindowDecorations::Client),
             window_background: settings::current(cx).appearance(),
             app_id: Some(APP_ID.into()),
-            window_min_size: Some(size(px(320.0), px(200.0))),
+            window_min_size: Some(MIN_SIZE),
             ..WindowOptions::default()
         },
         |window, cx| {

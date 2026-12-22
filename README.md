@@ -74,7 +74,18 @@ dark = "Solarized Dark"
 [font]
 family = "Fira Code"
 size = 13            # 6 to 40
+weight = 400         # 100 to 900
+line_height = 1.0    # 0.8 to 2, times what the font asks for
 minimum_contrast = true
+
+[cursor]
+shape = "block"      # or "bar" or "underline"
+blink = false
+
+[window]             # how large to open one
+custom_size = true
+columns = 100        # 20 to 500
+rows = 30            # 5 to 200
 
 [background]
 opacity = 0.9        # 0.3 to 1
@@ -89,6 +100,8 @@ settings stay as they were and nothing is saved over it.
 | Cmd-, | Ctrl-, | Settings |
 | Cmd-+, Cmd-- | Ctrl-+, Ctrl-- | Larger and smaller text |
 | Cmd-0 | Ctrl-0 | Usual text size |
+
+Programs can still change the cursor for as long as they run.
 
 Ten themes come with it: Solarized Dark and Light, Dracula, Nord, Gruvbox Dark, One Dark, Tokyo Night,
 Catppuccin Mocha, Monokai and GitHub Light. A file in `themes/` next to the settings adds one, or

@@ -22,8 +22,8 @@ mod paint;
 pub use layout::GridLayout;
 
 /// The size of one character cell.
-pub fn cell_size(window: &Window, cx: &App) -> Size<Pixels> {
-    let text = window.text_system();
+pub fn cell_size(cx: &App) -> Size<Pixels> {
+    let text = cx.text_system();
     let (font_id, font_size) = (
         text.resolve_font(&settings::font(cx)),
         settings::font_size(cx),
@@ -31,7 +31,9 @@ pub fn cell_size(window: &Window, cx: &App) -> Size<Pixels> {
     let height = text.ascent(font_id, font_size) + text.descent(font_id, font_size).abs();
     size(
         text.layout_width(font_id, font_size, 'm').max(px(1.0)),
-        height.ceil().max(px(1.0)),
+        (height * settings::current(cx).line_height)
+            .ceil()
+            .max(px(1.0)),
     )
 }
 
@@ -41,6 +43,16 @@ pub fn grid_size(area: Size<Pixels>, cell: Size<Pixels>) -> GridSize {
         area.height.into(),
         cell.width.into(),
         cell.height.into(),
+    )
+}
+
+/// The size of a view that this grid just fits.
+pub fn view_size(columns: f32, rows: f32, cell: Size<Pixels>) -> Size<Pixels> {
+    // A little over, so that rounding doesn't cost the last column or row.
+    let slack = px(0.5);
+    size(
+        cell.width * columns + PADDING * 2.0 + slack,
+        cell.height * rows + px(BLOCK_PADDING * 2.0) + slack,
     )
 }
 
@@ -109,11 +121,11 @@ impl Element for TerminalElement {
     ) -> Prepared {
         let layout = GridLayout {
             bounds: window.pixel_snap_bounds(bounds),
-            cell: cell_size(window, cx),
+            cell: cell_size(cx),
             scale: window.scale_factor(),
         };
-        let (mut frame, composing) = self.view.update(cx, |view, _| {
-            let frame = view.capture(layout, window);
+        let (mut frame, composing) = self.view.update(cx, |view, cx| {
+            let frame = view.capture(layout, window, cx);
             (frame, view.composing().to_owned())
         });
         // Scrolling can leave blocks partway through a pixel, which would blur the lines between.

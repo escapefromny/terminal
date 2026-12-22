@@ -10,6 +10,7 @@ use super::dividers::divider_listener;
 use super::tab::{Contents, Pane, Tab, TabId, Terminals};
 use crate::element::{cell_size, grid_in};
 use crate::panes::{Axis, PaneId, Side};
+use crate::settings;
 use crate::settings_view::SettingsView;
 use crate::title_bar;
 use crate::view::TerminalView;
@@ -40,7 +41,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Pane> {
-        let grid = grid_in(bounds.size, cell_size(window, cx));
+        let grid = grid_in(bounds.size, cell_size(cx));
         let mut options = self.options.clone();
         let folder = self.active_view().and_then(|view| view.read(cx).folder());
         if let Some(folder) = folder {
@@ -63,6 +64,8 @@ impl Workspace {
             }
         };
         let view = cx.new(|cx| TerminalView::new(started, window, cx));
+        let cursor = settings::current(cx).cursor_style();
+        view.read(cx).session().set_cursor(cursor);
         let events = cx.subscribe_in(&view, window, Self::terminal_event);
         Some(Pane {
             id,

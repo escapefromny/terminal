@@ -1,5 +1,8 @@
 //! The settings themselves, and how they are written in the file.
 
+use std::ops::RangeInclusive;
+
+use alacritty_terminal::vte::ansi::{CursorShape, CursorStyle};
 use gpui::WindowBackgroundAppearance;
 use toml_edit::{DocumentMut, Item, Table, Value};
 
@@ -11,10 +14,21 @@ pub const DEFAULT_FONT: &str = if cfg!(target_os = "macos") {
     "DejaVu Sans Mono"
 };
 pub const DEFAULT_SIZE: f32 = 13.0;
-const SIZES: std::ops::RangeInclusive<f32> = 6.0..=40.0;
+const SIZES: RangeInclusive<f32> = 6.0..=40.0;
+const WEIGHTS: RangeInclusive<f32> = 100.0..=900.0;
+const LINE_HEIGHTS: RangeInclusive<f32> = 0.8..=2.0;
+pub const COLUMNS: RangeInclusive<f32> = 20.0..=500.0;
+pub const ROWS: RangeInclusive<f32> = 5.0..=200.0;
 
 /// Any less and text over a busy window can't be read.
 pub const MIN_OPACITY: f32 = 0.3;
+
+/// Cursors by the names they have in the file.
+const CURSORS: [(&str, CursorShape); 3] = [
+    ("block", CursorShape::Block),
+    ("bar", CursorShape::Beam),
+    ("underline", CursorShape::Underline),
+];
 
 /// What a file made only to be edited starts with.
 pub(super) const TEMPLATE: &str = "\
@@ -29,7 +43,18 @@ pub(super) const TEMPLATE: &str = "\
 [font]
 # family = \"Menlo\"
 # size = 13
+# weight = 400
+# line_height = 1.2
 # minimum_contrast = true
+
+[cursor]
+# shape = \"bar\"
+# blink = true
+
+[window]
+# custom_size = true
+# columns = 100
+# rows = 30
 
 [background]
 # opacity = 0.9
@@ -46,8 +71,18 @@ pub struct Settings {
     /// `None` for the default.
     pub font_family: Option<String>,
     pub font_size: f32,
+    /// As CSS counts it, where 400 is usual and 700 is bold.
+    pub font_weight: f32,
+    /// How far apart lines are, as a multiple of what the font asks for.
+    pub line_height: f32,
     /// Whether to change text in the theme's colors where it can't be read.
     pub minimum_contrast: bool,
+    pub cursor: CursorShape,
+    pub blink: bool,
+    /// Whether windows open at the next two rather than at the usual size.
+    pub custom_size: bool,
+    pub columns: f32,
+    pub rows: f32,
     /// How solid the background is.
     pub opacity: f32,
     /// Whether what shows through is blurred, where the desktop can do that.
@@ -63,7 +98,14 @@ impl Default for Settings {
             dark_theme: DEFAULT_DARK.into(),
             font_family: None,
             font_size: DEFAULT_SIZE,
+            font_weight: 400.0,
+            line_height: 1.0,
             minimum_contrast: true,
+            cursor: CursorShape::Block,
+            blink: false,
+            custom_size: false,
+            columns: 80.0,
+            rows: 24.0,
             opacity: 1.0,
             blur: false,
         }
@@ -73,6 +115,19 @@ impl Default for Settings {
 impl Settings {
     pub fn resize_text(&mut self, by: f32) {
         self.font_size = (self.font_size + by).clamp(*SIZES.start(), *SIZES.end());
+    }
+
+    pub fn space_lines(&mut self, by: f32) {
+        // Back to tenths, or they would drift apart from them.
+        let height = ((self.line_height + by) * 10.0).round() / 10.0;
+        self.line_height = height.clamp(*LINE_HEIGHTS.start(), *LINE_HEIGHTS.end());
+    }
+
+    pub fn cursor_style(&self) -> CursorStyle {
+        CursorStyle {
+            shape: self.cursor,
+            blinking: self.blink,
+        }
     }
 
     pub fn theme_for(&self, dark: bool) -> &str {
@@ -95,55 +150,84 @@ impl Settings {
         }
     }
 
+    fn numbers(&mut self) -> [(&'static str, &'static str, RangeInclusive<f32>, &mut f32); 6] {
+        [
+            ("font", "size", SIZES, &mut self.font_size),
+            ("font", "weight", WEIGHTS, &mut self.font_weight),
+            ("font", "line_height", LINE_HEIGHTS, &mut self.line_height),
+            ("window", "columns", COLUMNS, &mut self.columns),
+            ("window", "rows", ROWS, &mut self.rows),
+            (
+                "background",
+                "opacity",
+                MIN_OPACITY..=1.0,
+                &mut self.opacity,
+            ),
+        ]
+    }
+
+    fn switches(&mut self) -> [(&'static str, &'static str, &mut bool); 5] {
+        [
+            ("theme", "follow_system", &mut self.follow_system),
+            ("font", "minimum_contrast", &mut self.minimum_contrast),
+            ("cursor", "blink", &mut self.blink),
+            ("window", "custom_size", &mut self.custom_size),
+            ("background", "blur", &mut self.blur),
+        ]
+    }
+
+    fn themes(&mut self) -> [(&'static str, &mut String); 3] {
+        [
+            ("name", &mut self.theme),
+            ("light", &mut self.light_theme),
+            ("dark", &mut self.dark_theme),
+        ]
+    }
+
     /// Reads what it can. The second value says what was wrong with the rest.
     pub(super) fn read(document: &DocumentMut) -> (Self, Vec<String>) {
         let mut settings = Self::default();
         let mut problems = Vec::new();
-        let mut number = |section: &str, key: &str, range: std::ops::RangeInclusive<f32>| {
-            let item = document.get(section)?.get(key)?;
-            let number = item
-                .as_float()
-                .or_else(|| item.as_integer().map(|it| it as f64));
-            let number = number.map(|it| it as f32).filter(|it| range.contains(it));
-            if number.is_none() {
-                let (from, to) = (range.start(), range.end());
-                problems.push(format!("{section}.{key} should be from {from} to {to}"));
+        let find = |section: &str, key: &str| document.get(section)?.get(key);
+
+        for (section, key, range, number) in settings.numbers() {
+            let Some(item) = find(section, key) else {
+                continue;
+            };
+            let whole = item.as_integer().map(|it| it as f64);
+            let value = item.as_float().or(whole).map(|it| it as f32);
+            match value.filter(|it| range.contains(it)) {
+                Some(value) => *number = value,
+                None => {
+                    let (from, to) = (range.start(), range.end());
+                    problems.push(format!("{section}.{key} should be from {from} to {to}"));
+                }
             }
-            number
-        };
-        if let Some(size) = number("font", "size", SIZES) {
-            settings.font_size = size;
         }
-        if let Some(opacity) = number("background", "opacity", MIN_OPACITY..=1.0) {
-            settings.opacity = opacity;
+        for (section, key, on) in settings.switches() {
+            match find(section, key).map(Item::as_bool) {
+                Some(Some(value)) => *on = value,
+                Some(None) => problems.push(format!("{section}.{key} should be true or false")),
+                None => {}
+            }
         }
         let mut text = |section: &str, key: &str| {
-            let item = document.get(section)?.get(key)?;
+            let item = find(section, key)?;
             if !item.is_str() {
                 problems.push(format!("{section}.{key} should be a name in quotes"));
             }
             item.as_str().map(str::to_owned)
         };
-        settings.font_family = text("font", "family");
-        for (key, name) in [
-            ("name", &mut settings.theme),
-            ("light", &mut settings.light_theme),
-            ("dark", &mut settings.dark_theme),
-        ] {
+        for (key, name) in settings.themes() {
             if let Some(chosen) = text("theme", key) {
                 *name = chosen;
             }
         }
-        for (section, key, on) in [
-            ("theme", "follow_system", &mut settings.follow_system),
-            ("font", "minimum_contrast", &mut settings.minimum_contrast),
-            ("background", "blur", &mut settings.blur),
-        ] {
-            if let Some(item) = document.get(section).and_then(|it| it.get(key)) {
-                match item.as_bool() {
-                    Some(value) => *on = value,
-                    None => problems.push(format!("{section}.{key} should be true or false")),
-                }
+        settings.font_family = text("font", "family");
+        if let Some(name) = text("cursor", "shape") {
+            match CURSORS.iter().find(|(it, _)| *it == name) {
+                Some((_, shape)) => settings.cursor = *shape,
+                None => problems.push("cursor.shape should be block, bar or underline".into()),
             }
         }
         (settings, problems)
@@ -151,7 +235,31 @@ impl Settings {
 
     /// Changes what differs from the document.
     pub(super) fn write(&self, document: &mut DocumentMut) {
-        let (current, _) = Self::read(document);
+        let (mut current, _) = Self::read(document);
+        let mut wanted = self.clone();
+        for ((section, key, _, number), (.., was)) in
+            wanted.numbers().into_iter().zip(current.numbers())
+        {
+            if number != was {
+                set(document, section, key, tidy(*number));
+            }
+        }
+        for ((section, key, on), (.., was)) in wanted.switches().into_iter().zip(current.switches())
+        {
+            if on != was {
+                set(document, section, key, (*on).into());
+            }
+        }
+        for ((key, name), (_, was)) in wanted.themes().into_iter().zip(current.themes()) {
+            if name != was {
+                set(document, "theme", key, name.as_str().into());
+            }
+        }
+        if self.cursor != current.cursor
+            && let Some((name, _)) = CURSORS.iter().find(|(_, shape)| *shape == self.cursor)
+        {
+            set(document, "cursor", "shape", (*name).into());
+        }
         if self.font_family != current.font_family {
             match &self.font_family {
                 Some(family) => set(document, "font", "family", family.as_str().into()),
@@ -159,40 +267,6 @@ impl Settings {
                     let font = document.get_mut("font").and_then(Item::as_table_like_mut);
                     font.map(|font| font.remove("family"));
                 }
-            }
-        }
-        if self.font_size != current.font_size {
-            set(document, "font", "size", tidy(self.font_size));
-        }
-        if self.opacity != current.opacity {
-            set(document, "background", "opacity", tidy(self.opacity));
-        }
-        for (section, key, on, was) in [
-            (
-                "theme",
-                "follow_system",
-                self.follow_system,
-                current.follow_system,
-            ),
-            (
-                "font",
-                "minimum_contrast",
-                self.minimum_contrast,
-                current.minimum_contrast,
-            ),
-            ("background", "blur", self.blur, current.blur),
-        ] {
-            if on != was {
-                set(document, section, key, on.into());
-            }
-        }
-        for (key, name, was) in [
-            ("name", &self.theme, &current.theme),
-            ("light", &self.light_theme, &current.light_theme),
-            ("dark", &self.dark_theme, &current.dark_theme),
-        ] {
-            if name != was {
-                set(document, "theme", key, name.as_str().into());
             }
         }
     }

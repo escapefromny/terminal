@@ -53,9 +53,7 @@ fn its_text_can_be_selected(cx: &mut TestAppContext) {
 fn dragging_from_the_output_onto_it_scrolls_instead(cx: &mut TestAppContext) {
     let (_, cx) = open_long(cx);
     let command = cell(0, cx);
-    let height = cx
-        .update(|window, cx| terminal::view::cell_size(window, cx))
-        .height;
+    let height = cx.update(|_, cx| terminal::view::cell_size(cx)).height;
     drag(point(command.x, command.y + height * 5.0), command, cx);
     cx.dispatch_action(Copy);
     // Only rows near the pointer, not everything back to the command.
@@ -71,9 +69,7 @@ fn it_gives_way_to_the_real_one(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let first = cell(0, cx);
     let end = cell(7, cx);
-    let height = cx
-        .update(|window, cx| terminal::view::cell_size(window, cx))
-        .height;
+    let height = cx.update(|_, cx| terminal::view::cell_size(cx)).height;
     drag(first, point(end.x, end.y + height), cx);
     cx.dispatch_action(Copy);
     assert_eq!(clipboard(cx).as_deref(), Some("$ count\nrow 100"));

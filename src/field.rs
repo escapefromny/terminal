@@ -61,6 +61,11 @@ impl Field {
         &self.focus_handle
     }
 
+    /// Replaces the text without saying that it changed.
+    pub fn set_text(&mut self, text: String) {
+        self.edit = EditText::new(text);
+    }
+
     pub fn set_palette(&mut self, palette: Arc<Palette>, cx: &mut Context<Self>) {
         self.palette = palette;
         cx.notify();

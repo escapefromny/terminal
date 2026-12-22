@@ -5,26 +5,25 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 use std::{fs, io};
 
-use gpui::{App, Font, FontFeatures, Global, Pixels, SharedString, px};
+use gpui::{App, Font, FontFeatures, FontWeight, Global, Pixels, SharedString, px};
 use toml_edit::DocumentMut;
 
+mod file;
 mod model;
 mod themes;
 
 use crate::palette::Palette;
 use crate::theme::Theme;
+use file::{Stamp, stamp};
 use model::TEMPLATE;
-pub use model::{DEFAULT_FONT, DEFAULT_SIZE, MIN_OPACITY, Settings};
+pub use model::{COLUMNS, DEFAULT_FONT, DEFAULT_SIZE, MIN_OPACITY, ROWS, Settings};
 use themes::{Themes, system_is_dark};
 
 /// How often to look whether the file was edited.
 const CHECK: Duration = Duration::from_secs(1);
-
-/// When a file was last written and how long it is.
-type Stamp = Option<(SystemTime, u64)>;
 
 struct Store {
     settings: Settings,
@@ -65,11 +64,6 @@ pub fn install(path: PathBuf, cx: &mut App) {
         }
     })
     .detach();
-}
-
-fn stamp(path: &Path) -> Stamp {
-    let metadata = fs::metadata(path).ok()?;
-    Some((metadata.modified().ok()?, metadata.len()))
 }
 
 fn load(path: PathBuf, cx: &mut App) {
@@ -156,6 +150,7 @@ pub fn font(cx: &App) -> Font {
     let family = cx.try_global::<Store>().map(|store| store.family.clone());
     Font {
         features: FontFeatures::disable_ligatures(),
+        weight: FontWeight(current(cx).font_weight),
         ..gpui::font(family.unwrap_or(DEFAULT_FONT.into()))
     }
 }
@@ -256,7 +251,7 @@ pub fn save(cx: &mut App) {
     }
     let mut store = cx.remove_global::<Store>();
     if !store.is_broken {
-        match write_file(&store.path, &store.settings) {
+        match file::write(&store.path, &store.settings) {
             Ok(()) => {
                 store.stamp = stamp(&store.path);
                 store.save_problem = None;
@@ -276,39 +271,11 @@ pub fn show_file(cx: &mut App) {
         return;
     };
     if !path.exists()
-        && let Err(err) = replace(&path, TEMPLATE)
+        && let Err(err) = file::replace(&path, TEMPLATE)
     {
         log::error!("could not make {}: {err}", path.display());
     }
     cx.reveal_path(&path);
-}
-
-fn write_file(path: &Path, settings: &Settings) -> io::Result<()> {
-    // Written through a link, as people who keep their settings elsewhere have.
-    let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
-    let text = match fs::read_to_string(&path) {
-        Err(err) if err.kind() == io::ErrorKind::NotFound => String::new(),
-        text => text?,
-    };
-    let mut document = text
-        .parse::<DocumentMut>()
-        .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
-    settings.write(&mut document);
-    let changed = document.to_string();
-    if changed == text {
-        return Ok(());
-    }
-    replace(&path, &changed)
-}
-
-fn replace(path: &Path, text: &str) -> io::Result<()> {
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    // Renamed into place, so nobody reads half of it.
-    let partial = path.with_extension(format!("toml.{}", std::process::id()));
-    fs::write(&partial, text)?;
-    fs::rename(&partial, path)
 }
 
 #[cfg(test)]

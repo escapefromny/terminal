@@ -104,6 +104,8 @@ pub struct Viewing<'a> {
     pub palette: &'a Palette,
     /// An unfocused terminal gets a hollow cursor.
     pub focused: bool,
+    /// Whether a blinking cursor is in the half of its turn that shows.
+    pub cursor_shows: bool,
     pub height: f32,
     pub row_height: f32,
 }
@@ -180,10 +182,11 @@ fn cursor<L: EventListener>(screen: &Screen<L>, viewing: Viewing) -> Option<Curs
         line: grid.history_size() + point.line.0 as usize,
         column: point.column.0,
         columns: if wide { 2 } else { 1 },
-        shape: if viewing.focused {
-            content.cursor.shape
-        } else {
-            CursorShape::HollowBlock
+        shape: match (viewing.focused, viewing.cursor_shows) {
+            (false, _) => CursorShape::HollowBlock,
+            (true, true) => content.cursor.shape,
+            // It is still somewhere, which an input method needs to know.
+            (true, false) => CursorShape::Hidden,
         },
         color: viewing
             .palette

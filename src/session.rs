@@ -11,7 +11,7 @@ use alacritty_terminal::event::{Event, EventListener, WindowSize};
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::tty::{self, Options, Shell};
-use alacritty_terminal::vte::ansi::Rgb;
+use alacritty_terminal::vte::ansi::{CursorStyle, Rgb};
 
 use crate::palette::Palette;
 use crate::pty_loop::{self, PtySender};
@@ -229,6 +229,10 @@ impl Session {
     /// Changes the colors that programs asking for them are told.
     pub fn set_palette(&self, palette: Arc<Palette>) {
         *self.palette.lock() = palette;
+    }
+
+    pub fn set_cursor(&self, cursor: CursorStyle) {
+        self.screen.lock().set_cursor(cursor);
     }
 
     /// Call before reading the grid for a frame, so that any later change is announced again.

@@ -18,18 +18,14 @@ fn open_blocks(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestCo
 
 /// A place in the first row of the output of the first block.
 fn output(cx: &mut VisualTestContext) -> Point<Pixels> {
-    let height = cx
-        .update(|window, cx| terminal::view::cell_size(window, cx))
-        .height;
+    let height = cx.update(|_, cx| terminal::view::cell_size(cx)).height;
     let first = cell(1, cx);
     point(first.x, first.y + height + px(OUTPUT_GAP))
 }
 
 /// A place on the second block's command.
 fn second(cx: &mut VisualTestContext) -> Point<Pixels> {
-    let height = cx
-        .update(|window, cx| terminal::view::cell_size(window, cx))
-        .height;
+    let height = cx.update(|_, cx| terminal::view::cell_size(cx)).height;
     let first = cell(1, cx);
     point(
         first.x,
@@ -101,7 +97,7 @@ fn only_what_makes_sense_is_offered(cx: &mut TestAppContext) {
 fn copying_selected_text_wins(cx: &mut TestAppContext) {
     let (_, cx) = open_blocks(cx);
     let from = output(cx);
-    let size = cx.update(|window, cx| terminal::view::cell_size(window, cx));
+    let size = cx.update(|_, cx| terminal::view::cell_size(cx));
     let to = point(from.x + size.width * 3.0, from.y);
     cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
@@ -188,9 +184,7 @@ const LONG: &str = r"
 
 /// Makes the terminal this many columns wide and points at the first block.
 fn narrow_to(columns: usize, cx: &mut VisualTestContext) {
-    let cell_width = cx
-        .update(|window, cx| terminal::view::cell_size(window, cx))
-        .width;
+    let cell_width = cx.update(|_, cx| terminal::view::cell_size(cx)).width;
     let width = cell_width * columns as f32 + terminal::view::PADDING * 2.0 + px(1.0);
     cx.simulate_resize(gpui::size(width, px(600.0)));
     cx.run_until_parked();
@@ -208,9 +202,7 @@ fn narrow_to(columns: usize, cx: &mut VisualTestContext) {
 /// Which row of the command a button is on, if it is showing.
 fn row_of(button: &'static str, cx: &mut VisualTestContext) -> Option<usize> {
     let first = cell(1, cx).y;
-    let height = cx
-        .update(|window, cx| terminal::view::cell_size(window, cx))
-        .height;
+    let height = cx.update(|_, cx| terminal::view::cell_size(cx)).height;
     let button = cx.debug_bounds(button)?;
     assert_eq!(button.size.height, height);
     Some(((button.center().y - first) / height).round() as usize)

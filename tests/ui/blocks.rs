@@ -23,9 +23,7 @@ fn open_blocks(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestCo
 
 /// The middle of a row in one of these blocks, which are two rows each.
 fn place(block: usize, row: usize, column: usize, cx: &mut VisualTestContext) -> Point<Pixels> {
-    let height = cx
-        .update(|window, cx| terminal::view::cell_size(window, cx))
-        .height;
+    let height = cx.update(|_, cx| terminal::view::cell_size(cx)).height;
     let whole = height * 2.0 + px(BLOCK_PADDING * 2.0 + OUTPUT_GAP);
     let gap = px(if row > 0 { OUTPUT_GAP } else { 0.0 });
     let above = whole * block as f32 + height * row as f32 + gap;

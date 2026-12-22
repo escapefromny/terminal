@@ -14,13 +14,17 @@ use crate::settings;
 use crate::window_frame::WindowFrame;
 
 mod controls;
+mod dropdown;
 mod fonts;
+mod sections;
 mod slider;
 mod themes;
 
+use dropdown::List;
+use sections::Number;
 use themes::Slot;
 
-const WIDTH: Pixels = px(560.0);
+const WIDTH: Pixels = px(600.0);
 pub struct SettingsView {
     palette: Arc<Palette>,
     focus_handle: FocusHandle,
@@ -30,6 +34,9 @@ pub struct SettingsView {
     sliding: bool,
     /// Which theme is being chosen, while the panel for that is open.
     choosing: Option<Slot>,
+    open_list: Option<List>,
+    /// How many columns and rows to open windows with.
+    numbers: [Number; 2],
 }
 
 impl SettingsView {
@@ -41,6 +48,8 @@ impl SettingsView {
             slider: Rc::default(),
             sliding: false,
             choosing: None,
+            open_list: None,
+            numbers: Self::size_fields(cx),
         }
     }
 
@@ -107,30 +116,10 @@ impl Render for SettingsView {
         let chosen = settings::current(cx);
         let corners = WindowFrame::of(window).corners();
         let background = self.color(self.palette.background);
-        let text = self
-            .section("Text")
-            .child(self.font_list(&chosen, window))
-            .child(self.row("Size", self.size_control(&chosen, window)))
-            .child(self.row(
-                "Keep text readable where it nearly matches the background",
-                self.switch("minimum-contrast", chosen.minimum_contrast, |_, cx| {
-                    settings::change(cx, |it| it.minimum_contrast = !it.minimum_contrast);
-                    settings::save(cx);
-                }),
-            ));
-        let behind = self
-            .section("Background")
-            .child(self.row("Opacity", self.slider(&chosen, cx)))
-            // GNOME has no way to ask for it.
-            .when(cfg!(target_os = "macos"), |section| {
-                section.child(self.row(
-                    "Blur what shows through",
-                    self.switch("blur", chosen.blur, |_, cx| {
-                        settings::change(cx, |it| it.blur = !it.blur);
-                        settings::save(cx);
-                    }),
-                ))
-            });
+        self.refresh_fields(window, cx);
+        let text = self.text_section(&chosen, window, cx);
+        let cursor = self.cursor_section(&chosen, window);
+        let behind = self.window_section(&chosen, cx);
         let theme = self.theme_section(&chosen, window, cx);
         let panel = self.theme_panel(&chosen, window, cx);
         // The panel has the corner while it is open.
@@ -162,6 +151,8 @@ impl Render for SettingsView {
                     .child(self.line())
                     .child(text)
                     .child(self.line())
+                    .child(cursor)
+                    .child(self.line())
                     .child(behind)
                     .child(self.line())
                     .children(self.file(window, cx)),
@@ -170,7 +161,9 @@ impl Render for SettingsView {
             .key_context("Settings")
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, _, cx| {
-                if event.keystroke.key == "escape" && view.choosing.take().is_some() {
+                let is_escape = event.keystroke.key == "escape";
+                if is_escape && (view.open_list.take().is_some() || view.choosing.take().is_some())
+                {
                     cx.notify();
                 }
             }))

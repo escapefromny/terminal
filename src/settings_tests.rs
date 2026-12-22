@@ -1,6 +1,7 @@
 use gpui::{TestAppContext, WindowBackgroundAppearance};
 
 use super::*;
+use alacritty_terminal::vte::ansi::CursorShape;
 
 /// A settings file of its own, removed afterwards.
 pub(super) struct File(pub PathBuf);
@@ -41,7 +42,9 @@ fn nothing_said_means_the_defaults() {
 #[test]
 fn everything_is_read() {
     let (settings, problems) = read(
-        "font = { family = \"Hack\", size = 14.5, minimum_contrast = false }\n\
+        "font = { family = \"Hack\", size = 14.5, minimum_contrast = false, weight = 500, line_height = 1.2 }\n\
+         [cursor]\nshape = \"underline\"\nblink = true\n\
+         [window]\ncustom_size = true\ncolumns = 100\nrows = 30\n\
          [background]\nopacity = 0.85\nblur = true\n\
          [theme]\nname = \"A\"\nfollow_system = true\nlight = \"B\"\ndark = \"C\"",
     );
@@ -51,6 +54,13 @@ fn everything_is_read() {
         light_theme: "B".into(),
         dark_theme: "C".into(),
         minimum_contrast: false,
+        font_weight: 500.0,
+        line_height: 1.2,
+        cursor: CursorShape::Underline,
+        blink: true,
+        custom_size: true,
+        columns: 100.0,
+        rows: 30.0,
         font_family: Some("Hack".into()),
         font_size: 14.5,
         opacity: 0.85,
@@ -68,6 +78,21 @@ fn a_bad_value_is_reported_and_the_rest_still_counts() {
     let (settings, problems) = read("[font]\nsize = 1\n[background]\nblur = true");
     assert!(settings.blur && settings.font_size == DEFAULT_SIZE);
     assert_eq!(problems, ["font.size should be from 6 to 40"]);
+}
+
+#[test]
+fn whatever_is_written_can_be_read_again() {
+    let mut document = DocumentMut::new();
+    let (settings, _) = read(&TEMPLATE.replace("\n# ", "\n"));
+    settings.write(&mut document);
+    assert_eq!(Settings::read(&document), (settings, Vec::new()));
+}
+
+#[test]
+fn a_cursor_has_to_be_one_there_is() {
+    let (settings, problems) = read("[cursor]\nshape = \"star\"");
+    assert_eq!(settings, Settings::default());
+    assert_eq!(problems, ["cursor.shape should be block, bar or underline"]);
 }
 
 #[test]
@@ -128,6 +153,12 @@ fn text_size_has_limits() {
     assert_eq!(settings.font_size, 40.0);
     settings.resize_text(-1000.0);
     assert_eq!(settings.font_size, 6.0);
+    for _ in 0..3 {
+        settings.space_lines(0.1);
+    }
+    assert_eq!(settings.line_height, 1.3);
+    settings.space_lines(-9.0);
+    assert_eq!(settings.line_height, 0.8);
 }
 
 #[gpui::test]

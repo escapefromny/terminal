@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
+use alacritty_terminal::vte::ansi::CursorStyle;
 use gpui::{
     Action, Bounds, Context, Entity, IntoElement, ParentElement, Pixels, Render, ScrollHandle,
     Styled, Window, actions, div, prelude::*,
@@ -63,6 +64,7 @@ pub struct SelectTab(pub usize);
 pub struct Workspace {
     tabs: TabList<Tab>,
     palette: Arc<Palette>,
+    cursor: CursorStyle,
     options: SessionOptions,
     button_source: ButtonSource,
     user: String,
@@ -93,6 +95,7 @@ impl Workspace {
         let mut workspace = Self {
             tabs: TabList::default(),
             palette: settings::palette(cx),
+            cursor: settings::current(cx).cursor_style(),
             options,
             button_source,
             user: std::env::var("USER").unwrap_or_default(),
@@ -111,6 +114,7 @@ impl Workspace {
         settings::observe(window, cx, |workspace, window, cx| {
             window.set_background_appearance(settings::current(cx).appearance());
             workspace.use_palette(settings::palette(cx), cx);
+            workspace.use_cursor(settings::current(cx).cursor_style(), cx);
         })
         .detach();
         cx.observe_window_appearance(window, |_, _, cx| settings::system_theme_changed(cx))
@@ -125,6 +129,15 @@ impl Workspace {
         });
         workspace.open_tab(window, cx);
         workspace
+    }
+
+    fn use_cursor(&mut self, cursor: CursorStyle, cx: &Context<Self>) {
+        if self.cursor != cursor {
+            self.cursor = cursor;
+            for (_, view) in self.tabs.iter().flat_map(Tab::views) {
+                view.read(cx).session().set_cursor(cursor);
+            }
+        }
     }
 
     fn use_palette(&mut self, palette: Arc<Palette>, cx: &mut Context<Self>) {

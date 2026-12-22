@@ -24,6 +24,7 @@ fn capture_all(screen: &mut Screen<VoidListener>, focused: bool) -> Frame {
     let viewing = Viewing {
         palette: &Palette::solarized_dark(),
         focused,
+        cursor_shows: true,
         height: 4.0 * ROW + 2.0 * BLOCK_PADDING,
         row_height: ROW,
     };
@@ -249,6 +250,7 @@ fn a_pinned_command_is_captured_as_it_was_shown() {
     let viewing = Viewing {
         palette: &Palette::solarized_dark(),
         focused: true,
+        cursor_shows: true,
         height: 10.0 * ROW,
         row_height: ROW,
     };
@@ -349,4 +351,26 @@ fn the_arrows_of_a_prompt_keep_the_color_they_continue() {
     let palette = Palette::solarized_dark();
     let frame = capture("\x1b[30m\u{e0b0}");
     assert_eq!(frame.spans[0].style.color, palette.ansi[0]);
+}
+
+#[test]
+fn a_blinking_cursor_keeps_its_place_while_it_is_out_of_sight() {
+    let mut screen = screen("ab");
+    let palette = Palette::solarized_dark();
+    let mut cursor = |focused, cursor_shows| {
+        let viewing = Viewing {
+            palette: &palette,
+            focused,
+            cursor_shows,
+            height: 100.0,
+            row_height: ROW,
+        };
+        let frame = Frame::capture(&mut screen, viewing);
+        frame.blocks[0].cursor.unwrap()
+    };
+    let (shown, hidden) = (cursor(true, true), cursor(true, false));
+    assert_eq!(shown.shape, CursorShape::Block);
+    assert_eq!(hidden.shape, CursorShape::Hidden);
+    assert_eq!(hidden.column, shown.column);
+    assert_eq!(cursor(false, false).shape, CursorShape::HollowBlock);
 }

@@ -87,7 +87,7 @@ fn the_gear_is_across_from_the_window_buttons(cx: &mut TestAppContext) {
 fn text_size_changes_at_once_and_is_kept(cx: &mut TestAppContext) {
     let file = install("size", cx);
     let (workspace, cx) = open("exec cat", cx);
-    let size = |cx: &mut VisualTestContext| cx.update(|window, cx| cell_size(window, cx));
+    let size = |cx: &mut VisualTestContext| cx.update(|_, cx| cell_size(cx));
     let columns = |cx: &mut VisualTestContext| {
         let layout = active(&workspace, cx).read_with(cx, |view, _| view.session().size());
         layout.columns
@@ -138,7 +138,7 @@ fn opacity_follows_the_mouse_and_is_kept_on_release(cx: &mut TestAppContext) {
 fn an_edit_to_the_file_shows_without_a_restart(cx: &mut TestAppContext) {
     let file = install("edit", cx);
     let (_, cx) = open("exec cat", cx);
-    let size = |cx: &mut VisualTestContext| cx.update(|window, cx| cell_size(window, cx));
+    let size = |cx: &mut VisualTestContext| cx.update(|_, cx| cell_size(cx));
     let before = size(cx);
     std::fs::write(&file.0, "[font]\nsize = 26").unwrap();
     cx.executor().advance_clock(Duration::from_secs(2));

@@ -10,15 +10,17 @@ use gpui::{
     SharedString, Task, Window, actions, px,
 };
 
-pub use crate::element::cell_size;
-use crate::element::{GridLayout, grid_in};
+use crate::element::GridLayout;
+pub use crate::element::{cell_size, grid_in};
 use crate::frame::{Frame, Viewing};
 use crate::keys::{self, KeyStyle};
 use crate::palette::Palette;
 use crate::screen::BlockId;
 use crate::session::{GridSize, Session, SessionEvent, SessionOptions, SessionScreen};
+use blink::Blink;
 
 mod bar;
+mod blink;
 mod buttons;
 mod choice;
 mod clipboard;
@@ -95,6 +97,7 @@ pub struct TerminalView {
     /// Where the mouse is, while it is over the terminal, and the block that was drawn as hovered.
     mouse: Option<Point<Pixels>>,
     hovered: Option<BlockId>,
+    blink: Blink,
     bar: Option<Bar>,
     menu: Option<BlockMenu>,
     _events: Task<()>,
@@ -148,6 +151,7 @@ impl TerminalView {
             held_c: None,
             mouse: None,
             hovered: None,
+            blink: Blink::default(),
             bar: None,
             menu: None,
             _events: task,
@@ -197,14 +201,22 @@ impl TerminalView {
     }
 
     /// Fits the session to the space it has and captures what to draw there.
-    pub fn capture(&mut self, layout: GridLayout, window: &Window) -> Frame {
+    pub fn capture(
+        &mut self,
+        layout: GridLayout,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Frame {
         self.layout = Some(layout);
         self.session
             .resize(grid_in(layout.bounds.size, layout.cell));
         self.session.begin_frame();
+        let focused = self.has_focus(window);
+        let cursor_shows = self.cursor_shows(focused, cx);
         let viewing = Viewing {
             palette: &self.palette,
-            focused: self.has_focus(window),
+            focused,
+            cursor_shows,
             height: layout.bounds.size.height.into(),
             row_height: layout.cell.height.into(),
         };
@@ -249,6 +261,7 @@ impl TerminalView {
             screen.scroll_to_bottom();
         }
         self.session.write(bytes);
+        self.restart_blink();
         cx.notify();
     }
 

@@ -6,7 +6,6 @@ use gpui::{
 };
 
 use super::SettingsView;
-use crate::settings::{self, Settings};
 use crate::title_bar;
 use crate::window_frame::WindowFrame;
 
@@ -91,33 +90,6 @@ impl SettingsView {
             .bg(self.color(track))
             .child(div().size(px(14.0)).rounded_full().bg(gpui::white()))
             .on_click(move |_, window, cx| flip(window, cx))
-    }
-
-    pub(super) fn size_control(
-        &self,
-        chosen: &Settings,
-        window: &Window,
-    ) -> impl IntoElement + use<> {
-        let step = |by: f32| {
-            move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
-                settings::change(cx, |settings| settings.resize_text(by));
-                settings::save(cx);
-            }
-        };
-        let smaller = self.button("smaller", "−", window);
-        let larger = self.button("larger", "+", window);
-        div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .child(smaller.on_click(step(-1.0)))
-            .child(
-                div()
-                    .min_w(px(32.0))
-                    .text_center()
-                    .child(chosen.font_size.to_string()),
-            )
-            .child(larger.on_click(step(1.0)))
     }
 
     /// How round the window is where this tab ends.

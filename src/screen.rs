@@ -12,6 +12,7 @@ use alacritty_terminal::grid::{Dimensions, Grid};
 use alacritty_terminal::index::{Column, Line, Point};
 use alacritty_terminal::term::cell::Cell;
 use alacritty_terminal::term::{Config, Term, TermMode};
+use alacritty_terminal::vte::ansi::CursorStyle;
 
 use crate::marks::{Mark, Whereabouts};
 
@@ -143,14 +144,18 @@ pub struct Screen<L> {
     row_height: f32,
 }
 
+fn config(cursor: CursorStyle) -> Config {
+    Config {
+        scrolling_history: HISTORY + SLACK,
+        default_cursor_style: cursor,
+        ..Config::default()
+    }
+}
+
 impl<L: EventListener> Screen<L> {
     pub fn new(size: &impl Dimensions, listener: L) -> Self {
-        let config = Config {
-            scrolling_history: HISTORY + SLACK,
-            ..Config::default()
-        };
         Self {
-            term: Term::new(config, size, listener),
+            term: Term::new(config(CursorStyle::default()), size, listener),
             finished: VecDeque::new(),
             live: BlockInfo::default(),
             live_filter: None,
@@ -166,6 +171,11 @@ impl<L: EventListener> Screen<L> {
             view: 0.0,
             row_height: 1.0,
         }
+    }
+
+    /// The cursor to have where a program hasn't asked for another.
+    pub fn set_cursor(&mut self, cursor: CursorStyle) {
+        self.term.set_options(config(cursor));
     }
 
     pub fn is_full_screen(&self) -> bool {
