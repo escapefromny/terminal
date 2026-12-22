@@ -11,13 +11,14 @@ use super::choice::{Choice, GROUPS};
 use super::tip::shortcut;
 use crate::screen::BlockId;
 use crate::window_frame::WindowFrame;
+use crate::workspace::ClosePane;
 
 pub(super) struct BlockMenu {
     block: BlockId,
     position: Point<Pixels>,
     possible: Vec<Choice>,
     highlighted: Option<Choice>,
-    focus_handle: FocusHandle,
+    pub focus_handle: FocusHandle,
     _blur: Subscription,
 }
 
@@ -34,9 +35,12 @@ impl TerminalView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let is_split = window.is_action_available_in(&ClosePane, &self.focus_handle, cx);
         let screen = self.session.screen.lock();
         let all = GROUPS.iter().copied().flatten().copied();
-        let possible = all.filter(|it| it.is_possible(&screen, block)).collect();
+        let possible = all
+            .filter(|it| it.is_possible(&screen, block, is_split))
+            .collect();
         drop(screen);
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
@@ -70,6 +74,7 @@ impl TerminalView {
             Choice::Find => self.open_bar(Purpose::Find(Some(id)), window, cx),
             Choice::Filter => self.toggle_filter(id, window, cx),
             Choice::Clear => self.clear_blocks(window, cx),
+            Choice::ClosePane => window.dispatch_action(Box::new(ClosePane), cx),
             _ => {
                 let screen = self.session.screen.lock();
                 let selected = screen.selected_text().filter(|_| choice == Choice::Copy);
@@ -129,6 +134,9 @@ impl TerminalView {
         let menu = self.menu.as_ref()?;
         let mut rows = Vec::new();
         for (index, group) in GROUPS.iter().enumerate() {
+            if **group == [Choice::ClosePane] && !menu.possible.contains(&Choice::ClosePane) {
+                continue;
+            }
             if index > 0 {
                 let line = div().my_1().mx_2().h(px(1.0));
                 rows.push(

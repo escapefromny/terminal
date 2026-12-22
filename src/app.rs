@@ -13,7 +13,9 @@ use crate::view::{
 };
 use crate::window_frame::WindowFrame;
 use crate::workspace::{
-    CloseTab, NewTab, NextTab, PreviousTab, SelectLastTab, SelectTab, Workspace,
+    ClosePane, CloseTab, CloseWindow, FocusPaneAbove, FocusPaneBelow, FocusPaneLeft,
+    FocusPaneRight, NewTab, NextTab, PreviousTab, SelectLastTab, SelectTab, SplitDown, SplitRight,
+    Workspace,
 };
 
 actions!(app, [Quit]);
@@ -89,6 +91,17 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(keys("cmd-q", "ctrl-shift-q"), Quit, None),
         KeyBinding::new(keys("cmd-t", "ctrl-shift-t"), NewTab, None),
         KeyBinding::new(keys("cmd-w", "ctrl-shift-w"), CloseTab, None),
+        KeyBinding::new(keys("cmd-shift-w", "ctrl-alt-w"), CloseWindow, None),
+        KeyBinding::new(keys("cmd-d", "ctrl-shift-d"), SplitRight, None),
+        KeyBinding::new(keys("cmd-shift-d", "ctrl-shift-e"), SplitDown, None),
+        KeyBinding::new(keys("cmd-alt-left", "alt-shift-left"), FocusPaneLeft, None),
+        KeyBinding::new(
+            keys("cmd-alt-right", "alt-shift-right"),
+            FocusPaneRight,
+            None,
+        ),
+        KeyBinding::new(keys("cmd-alt-up", "alt-shift-up"), FocusPaneAbove, None),
+        KeyBinding::new(keys("cmd-alt-down", "alt-shift-down"), FocusPaneBelow, None),
         KeyBinding::new("ctrl-tab", NextTab, None),
         KeyBinding::new("ctrl-shift-tab", PreviousTab, None),
         KeyBinding::new(keys("cmd-shift-]", "ctrl-pagedown"), NextTab, None),
@@ -134,7 +147,12 @@ fn set_menus(cx: &mut App) {
         Menu::new(APP_NAME).items([MenuItem::action(format!("Quit {APP_NAME}"), Quit)]),
         Menu::new("Shell").items([
             MenuItem::action("New Tab", NewTab),
+            MenuItem::action("Split Right", SplitRight),
+            MenuItem::action("Split Down", SplitDown),
+            MenuItem::separator(),
+            MenuItem::action("Close Pane", ClosePane),
             MenuItem::action("Close Tab", CloseTab),
+            MenuItem::action("Close Window", CloseWindow),
         ]),
         Menu::new("Edit").items([
             MenuItem::os_action("Copy", Copy, OsAction::Copy),
@@ -155,6 +173,11 @@ fn set_menus(cx: &mut App) {
         Menu::new("Window").items([
             MenuItem::action("Next Tab", NextTab),
             MenuItem::action("Previous Tab", PreviousTab),
+            MenuItem::separator(),
+            MenuItem::action("Pane on the Left", FocusPaneLeft),
+            MenuItem::action("Pane on the Right", FocusPaneRight),
+            MenuItem::action("Pane Above", FocusPaneAbove),
+            MenuItem::action("Pane Below", FocusPaneBelow),
         ]),
     ]);
 }

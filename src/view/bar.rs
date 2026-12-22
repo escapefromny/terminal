@@ -23,7 +23,7 @@ pub enum Purpose {
 
 pub(super) struct Bar {
     pub purpose: Purpose,
-    field: Entity<Field>,
+    pub field: Entity<Field>,
     /// Finding uses only its query.
     options: Filter,
     _changes: Subscription,

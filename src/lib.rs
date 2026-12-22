@@ -10,6 +10,7 @@ pub mod keys;
 pub mod marks;
 pub mod mouse;
 pub mod palette;
+pub mod panes;
 mod pty_loop;
 pub mod screen;
 pub mod session;

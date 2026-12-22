@@ -192,12 +192,7 @@ impl Element for TerminalElement {
         let layout = prepared.layout;
         let palette = self.view.read(cx).palette().clone();
         let mut cursor_bounds = None;
-        // The terminal fills the bottom of the window, so it has the window's lower corners.
-        let corners = Corners {
-            top_left: px(0.0),
-            top_right: px(0.0),
-            ..WindowFrame::of(window).corners()
-        };
+        let corners = lower_corners(bounds, window);
 
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             let background = Hsla::from(prepared.frame.background);
@@ -275,6 +270,30 @@ impl TerminalElement {
                 }
             }
         });
+    }
+}
+
+/// The window's lower corners, where a terminal reaches them.
+fn lower_corners(bounds: Bounds<Pixels>, window: &Window) -> Corners<Pixels> {
+    let frame = WindowFrame::of(window);
+    let (margins, corners) = (frame.margins(), frame.corners());
+    let edge = window.viewport_size();
+    let near = |a: Pixels, b: Pixels| (a - b).abs() < px(1.0);
+    let at_bottom = near(bounds.bottom(), edge.height - margins.bottom);
+    let round = |at_side: bool, radius| {
+        if at_bottom && at_side {
+            radius
+        } else {
+            px(0.0)
+        }
+    };
+    Corners {
+        bottom_left: round(near(bounds.left(), margins.left), corners.bottom_left),
+        bottom_right: round(
+            near(bounds.right(), edge.width - margins.right),
+            corners.bottom_right,
+        ),
+        ..Corners::default()
     }
 }
 

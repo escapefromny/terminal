@@ -129,7 +129,7 @@ impl Workspace {
 
         for (index, tab) in self.tabs.iter().enumerate() {
             let element = self.render_tab(index, tab, hoverable, cx);
-            if let Some((_, left)) = floating.filter(|(id, _)| *id == tab.view.entity_id()) {
+            if let Some((_, left)) = floating.filter(|(id, _)| *id == tab.id) {
                 tabs.push(slot().into_any_element());
                 on_top = Some(element.absolute().h_full().left(left).w(strip.tab_width));
                 continue;
@@ -165,9 +165,11 @@ impl Workspace {
             (self.palette.bar, self.palette.muted)
         };
         // Follows the tab when it moves, so it keeps its hover state.
-        let id = tab.view.entity_id();
+        let id = tab.id;
         let group = format!("tab-{id}");
-        let title = tab.view.read(cx).title();
+        let title = tab
+            .active_view()
+            .map_or_else(Default::default, |view| view.read(cx).title());
         let label = tab_title::label(&title, &self.user, &self.host).to_owned();
 
         div()

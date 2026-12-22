@@ -49,7 +49,7 @@ impl Workspace {
     pub(super) fn press_tab(&mut self, index: usize, position: Point<Pixels>) {
         let strip = self.strip();
         let grip = self.tabs.iter().nth(index).map(|tab| Grip {
-            tab: tab.view.entity_id(),
+            tab: tab.id,
             offset: strip.position(position.x) - strip.slot_left(index),
         });
         self.drag.press(position, grip);
@@ -87,7 +87,7 @@ impl Workspace {
         let Some((id, left)) = self.drag.floating(strip) else {
             return;
         };
-        let Some(from) = self.tabs.position(|tab| tab.view.entity_id() == id) else {
+        let Some(from) = self.tabs.position(|tab| tab.id == id) else {
             // Its shell exited mid-drag.
             self.drag.end();
             return;
@@ -113,7 +113,7 @@ impl Workspace {
     fn end_drag(&mut self, cx: &mut Context<Self>) {
         let strip = self.strip();
         if let Some((id, left)) = self.drag.floating(strip)
-            && let Some(index) = self.tabs.position(|tab| tab.view.entity_id() == id)
+            && let Some(index) = self.tabs.position(|tab| tab.id == id)
             && let Some(tab) = self.tabs.iter_mut().nth(index)
         {
             tab.slide = Some(Slide::new(left - strip.slot_left(index), Instant::now()));

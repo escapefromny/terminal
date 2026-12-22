@@ -57,6 +57,10 @@ impl Field {
         }
     }
 
+    pub fn focus_handle(&self) -> &FocusHandle {
+        &self.focus_handle
+    }
+
     pub fn text(&self) -> &str {
         self.edit.as_str()
     }

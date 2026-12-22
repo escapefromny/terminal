@@ -84,6 +84,10 @@ impl<T> TabList<T> {
         self.items.get(self.active)
     }
 
+    pub fn active_mut(&mut self) -> Option<&mut T> {
+        self.items.get_mut(self.active)
+    }
+
     pub fn active_index(&self) -> usize {
         self.active
     }

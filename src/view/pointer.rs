@@ -115,6 +115,7 @@ impl TerminalView {
         };
         let action = MouseAction::Press(event.button);
         if self.report(action, hit.program, event.modifiers) {
+            self.reported_press = Some(event.button);
             return;
         }
         let control_click = cfg!(target_os = "macos") && event.modifiers.control;
@@ -218,6 +219,14 @@ impl TerminalView {
     pub fn mouse_up(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
         let hit = self.hit(event.position, !self.selecting || self.pressed_pinned);
         if !self.selecting {
+            // One that went down elsewhere, such as in another pane, is none of its business.
+            if self
+                .reported_press
+                .take_if(|it| *it == event.button)
+                .is_none()
+            {
+                return;
+            }
             let program = hit.and_then(|hit| hit.program);
             self.report(MouseAction::Release(event.button), program, event.modifiers);
             return;

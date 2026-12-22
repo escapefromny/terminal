@@ -1,6 +1,6 @@
 //! Puts a terminal on screen and connects its shortcuts.
 
-use gpui::{Context, IntoElement, ParentElement, Render, Styled, Window, div, prelude::*};
+use gpui::{App, Context, IntoElement, ParentElement, Render, Styled, Window, div, prelude::*};
 
 use super::bar::Purpose;
 use super::overlay::Overlay;
@@ -13,6 +13,19 @@ use crate::screen::viewing::Step;
 use crate::session::SessionScreen;
 
 impl TerminalView {
+    /// Whether the keyboard is here, or in the menu or bar on top.
+    pub fn holds_focus(&self, window: &Window, cx: &App) -> bool {
+        let menu = self.menu.as_ref().map(|menu| &menu.focus_handle);
+        let bar = self
+            .bar
+            .as_ref()
+            .map(|bar| bar.field.read(cx).focus_handle());
+        [Some(&self.focus_handle), menu, bar]
+            .into_iter()
+            .flatten()
+            .any(|handle| handle.is_focused(window))
+    }
+
     fn find(&mut self, _: &Find, window: &mut Window, cx: &mut Context<Self>) {
         let screen = self.session.screen.lock();
         if screen.is_full_screen() {

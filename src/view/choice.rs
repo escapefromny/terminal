@@ -5,6 +5,7 @@ use gpui::Action;
 use super::{ClearBlocks, Copy, CopyCommand, CopyOutput, FilterBlock, Find};
 use crate::screen::BlockId;
 use crate::session::SessionScreen;
+use crate::workspace::ClosePane;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
@@ -16,10 +17,12 @@ pub enum Choice {
     Find,
     Filter,
     Clear,
+    /// Offered only where there is more than one.
+    ClosePane,
 }
 
 /// Choices with a line between each group.
-pub(super) const GROUPS: [&[Choice]; 3] = [
+pub(super) const GROUPS: [&[Choice]; 4] = [
     &[
         Choice::Copy,
         Choice::CopyCommand,
@@ -29,6 +32,7 @@ pub(super) const GROUPS: [&[Choice]; 3] = [
     ],
     &[Choice::Find, Choice::Filter],
     &[Choice::Clear],
+    &[Choice::ClosePane],
 ];
 
 impl Choice {
@@ -42,6 +46,7 @@ impl Choice {
             Self::Find => "Find in block",
             Self::Filter => "Filter block",
             Self::Clear => "Clear blocks",
+            Self::ClosePane => "Close pane",
         }
     }
 
@@ -55,10 +60,11 @@ impl Choice {
             Self::Find => Box::new(Find),
             Self::Filter => Box::new(FilterBlock),
             Self::Clear => Box::new(ClearBlocks),
+            Self::ClosePane => Box::new(ClosePane),
         })
     }
 
-    pub(super) fn is_possible(self, screen: &SessionScreen, id: BlockId) -> bool {
+    pub(super) fn is_possible(self, screen: &SessionScreen, id: BlockId, is_split: bool) -> bool {
         let Some(block) = screen.block_by_id(id) else {
             return false;
         };
@@ -73,6 +79,7 @@ impl Choice {
             Self::Find => true,
             Self::Filter => finished,
             Self::Clear => screen.count() > 1,
+            Self::ClosePane => is_split,
         }
     }
 }
@@ -87,6 +94,6 @@ mod tests {
         let count = labels.len();
         labels.sort_unstable();
         labels.dedup();
-        assert_eq!((labels.len(), count), (8, 8));
+        assert_eq!((labels.len(), count), (9, 9));
     }
 }

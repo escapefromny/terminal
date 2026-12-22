@@ -6,39 +6,49 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{
-    Action, Bounds, Context, Entity, EntityId, Hsla, IntoElement, ParentElement, Pixels,
-    PromptLevel, Render, ScrollHandle, Styled, Subscription, Window, actions, div, prelude::*,
-    size,
+    Action, Bounds, Context, Entity, Hsla, IntoElement, ParentElement, Pixels, Render,
+    ScrollHandle, Styled, Window, actions, div, prelude::*,
 };
 
-use crate::element::{cell_size, grid_in};
 use crate::palette::Palette;
-use crate::session::{GridSize, SessionOptions};
-use crate::tab_drag::{BarDrag, Slide};
+use crate::panes::{Axis, Divider, Side};
+use crate::session::SessionOptions;
+use crate::tab_drag::BarDrag;
 use crate::tab_title;
 use crate::tabs::TabList;
-use crate::title_bar::{self, ButtonSource};
+use crate::title_bar::ButtonSource;
 use crate::view::{TerminalEvent, TerminalView};
 use crate::window_frame::WindowFrame;
 
 mod dragging;
+mod panes;
 mod tab_bar;
+
+use panes::{Tab, TabId};
 
 actions!(
     workspace,
-    [NewTab, CloseTab, NextTab, PreviousTab, SelectLastTab]
+    [
+        NewTab,
+        CloseTab,
+        CloseWindow,
+        NextTab,
+        PreviousTab,
+        SelectLastTab,
+        SplitRight,
+        SplitDown,
+        FocusPaneLeft,
+        FocusPaneRight,
+        FocusPaneAbove,
+        FocusPaneBelow,
+        ClosePane
+    ]
 );
 
 /// Shows the tab at a zero-based position.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = workspace, no_json)]
 pub struct SelectTab(pub usize);
-
-struct Tab {
-    view: Entity<TerminalView>,
-    slide: Option<Slide>,
-    _events: Subscription,
-}
 
 pub struct Workspace {
     tabs: TabList<Tab>,
@@ -47,7 +57,11 @@ pub struct Workspace {
     button_source: ButtonSource,
     user: String,
     host: String,
-    drag: BarDrag<EntityId>,
+    drag: BarDrag<TabId>,
+    /// The divider between panes that is being dragged.
+    divider: Option<Divider>,
+    /// The last number given to a tab or pane.
+    last_id: u64,
     /// The visible part of the tab strip, as last drawn.
     strip_bounds: Rc<Cell<Bounds<Pixels>>>,
     strip_scroll: ScrollHandle,
@@ -72,6 +86,8 @@ impl Workspace {
             user: std::env::var("USER").unwrap_or_default(),
             host: tab_title::host(),
             drag: BarDrag::default(),
+            divider: None,
+            last_id: 0,
             strip_bounds: Rc::default(),
             strip_scroll: ScrollHandle::new(),
             drag_scrolled: None,
@@ -91,48 +107,7 @@ impl Workspace {
     }
 
     pub fn active_view(&self) -> Option<&Entity<TerminalView>> {
-        self.tabs.active().map(|tab| &tab.view)
-    }
-
-    fn open_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let size = Self::available_grid(window);
-        let mut options = self.options.clone();
-        let folder = self.active_view().and_then(|view| view.read(cx).folder());
-        if let Some(folder) = folder {
-            options.working_directory = Some(folder);
-        }
-        let started = TerminalView::start(options, size, self.palette.clone());
-        let started = match started {
-            Ok(started) => started,
-            Err(err) => {
-                log::error!("could not start a shell: {err}");
-                let detail = err.to_string();
-                // There is only one answer, so there is nothing to wait for.
-                drop(window.prompt(
-                    PromptLevel::Critical,
-                    "The shell could not be started",
-                    Some(&detail),
-                    &["OK"],
-                    cx,
-                ));
-                return;
-            }
-        };
-        let view = cx.new(|cx| TerminalView::new(started, window, cx));
-        let events = cx.subscribe_in(&view, window, Self::terminal_event);
-        self.tabs.open(Tab {
-            view,
-            slide: None,
-            _events: events,
-        });
-        self.active_changed(window, cx);
-    }
-
-    /// The grid a tab will get, so its shell starts at the right size and never redraws a prompt.
-    fn available_grid(window: &Window) -> GridSize {
-        let viewport = WindowFrame::of(window).inner_size(window.viewport_size());
-        let view = size(viewport.width, viewport.height - title_bar::HEIGHT);
-        grid_in(view, cell_size(window))
+        self.tabs.active()?.active_view()
     }
 
     fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -170,13 +145,15 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(index) = self.tabs.position(|tab| tab.view == *view) else {
+        let mut tabs = self.tabs.iter().enumerate();
+        let Some((index, pane)) = tabs.find_map(|(index, tab)| Some((index, tab.pane_of(view)?)))
+        else {
             return;
         };
         match event {
-            TerminalEvent::Exited => self.close_tab(index, window, cx),
+            TerminalEvent::Exited => self.close_pane(index, pane, window, cx),
             TerminalEvent::TitleChanged => {
-                if index == self.tabs.active_index() {
+                if self.active_view() == Some(view) {
                     window.set_window_title(&view.read(cx).title());
                 }
                 cx.notify();
@@ -187,7 +164,9 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.follow_focus(window, cx);
         self.scroll_for_drag(window);
+        let is_split = self.tabs.active().is_some_and(|tab| tab.panes.is_split());
         let contents = div()
             .key_context("Workspace")
             .size_full()
@@ -215,13 +194,33 @@ impl Render for Workspace {
             .on_action(cx.listener(|workspace, tab: &SelectTab, window, cx| {
                 workspace.select_tab(tab.0, window, cx);
             }))
+            .on_action(|_: &CloseWindow, window, _| window.remove_window())
+            .on_action(cx.listener(|workspace, _: &SplitRight, window, cx| {
+                workspace.split_pane(Axis::Across, window, cx);
+            }))
+            .on_action(cx.listener(|workspace, _: &SplitDown, window, cx| {
+                workspace.split_pane(Axis::Down, window, cx);
+            }))
+            .on_action(cx.listener(|workspace, _: &FocusPaneLeft, window, cx| {
+                workspace.focus_pane(Side::Left, window, cx);
+            }))
+            .on_action(cx.listener(|workspace, _: &FocusPaneRight, window, cx| {
+                workspace.focus_pane(Side::Right, window, cx);
+            }))
+            .on_action(cx.listener(|workspace, _: &FocusPaneAbove, window, cx| {
+                workspace.focus_pane(Side::Up, window, cx);
+            }))
+            .on_action(cx.listener(|workspace, _: &FocusPaneBelow, window, cx| {
+                workspace.focus_pane(Side::Down, window, cx);
+            }))
+            // Whether this is here is also how the block menu knows to offer it.
+            .when(is_split, |contents| {
+                contents.on_action(cx.listener(|workspace, _: &ClosePane, window, cx| {
+                    workspace.close_active_pane(window, cx);
+                }))
+            })
             .child(self.render_tab_bar(window, cx))
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .children(self.active_view().cloned()),
-            );
+            .child(self.render_panes(window, cx));
         WindowFrame::of(window).wrap(contents, window)
     }
 }

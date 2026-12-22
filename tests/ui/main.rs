@@ -5,6 +5,7 @@ mod blocks;
 mod control_c;
 mod menu;
 mod new_tab;
+mod panes;
 mod pinned;
 mod tab_bar;
 mod tab_strip;

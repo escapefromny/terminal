@@ -29,8 +29,6 @@ terminal. Full-screen programs get the whole pane.
 | Right-click | Right-click | Everything above, and copy the folder or git branch it ran in |
 | Escape | Escape | Let go |
 
-A new tab starts in the folder of the one that was showing.
-
 While you read a long output, its prompt and command stay pinned at the top. They act like the
 original: click to select the block, drag to select text. A command that is still running is pinned
 only once you scroll up, so nothing covers a program that draws its own screen.
@@ -38,6 +36,21 @@ only once you scroll up, so nothing covers a program that draws its own screen.
 Filtering leaves a block's command and the lines that match, or don't, with any number of lines
 around them. Enter closes the bar and keeps the filter, Escape removes it. Copying takes only what
 is showing. The same buttons are at the end of the command of the block under the mouse.
+
+## Tabs and panes
+
+| Mac | Elsewhere | |
+|---|---|---|
+| Cmd-T | Ctrl-Shift-T | New tab |
+| Cmd-D | Ctrl-Shift-D | Split right |
+| Cmd-Shift-D | Ctrl-Shift-E | Split down |
+| Cmd-Option-arrow | Alt-Shift-arrow | Go to the pane that way |
+| Cmd-W | Ctrl-Shift-W | Close the tab, with all its panes |
+| Cmd-Shift-W | Ctrl-Alt-W | Close the window |
+
+New tabs and panes start in the folder of the pane that had the keyboard. A pane closes when its
+shell exits, or from the right-click menu. Drag the line between panes to resize them, and
+double-click it to make them even.
 
 ## Ctrl-C
 
@@ -60,6 +73,7 @@ Off the Mac, Ctrl-V pastes too, except in full-screen programs, which get it the
 | `field.rs`, `field/` | A one-line text field, which gpui doesn't have |
 | `keys.rs`, `mouse.rs` | Input to escape sequences |
 | `workspace.rs`, `workspace/`, `tabs.rs` | The window: its tab bar and which tab shows |
+| `panes.rs` | How a tab is divided: splitting, closing, neighbors, dividers |
 | `tab_drag.rs` | Sideways on a tab reorders it; any other drag in the bar moves the window |
 | `tab_strip.rs` | Tab widths, and scrolling once they no longer fit |
 | `tab_title.rs` | Tab labels, without our own user and host |

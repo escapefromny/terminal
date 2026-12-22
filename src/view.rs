@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use alacritty_terminal::term::TermMode;
 use gpui::{
-    ClipboardItem, Context, EventEmitter, FocusHandle, KeyDownEvent, Pixels, Point, SharedString,
-    Task, Window, actions, px,
+    ClipboardItem, Context, EventEmitter, FocusHandle, KeyDownEvent, MouseButton, Pixels, Point,
+    SharedString, Task, Window, actions, px,
 };
 
 pub use crate::element::cell_size;
@@ -84,6 +84,8 @@ pub struct TerminalView {
     click_block: Option<BlockId>,
     /// Scrolling that hasn't added up to a whole line yet.
     scroll_remainder: f32,
+    /// The button whose press the program was told about, so that it hears of the release.
+    reported_press: Option<MouseButton>,
     /// The last cell reported while the mouse moved, so a cell is reported once.
     reported_cell: Option<(usize, usize)>,
     /// What the program was last told about focus.
@@ -139,6 +141,7 @@ impl TerminalView {
             pressed_pinned: false,
             click_block: None,
             scroll_remainder: 0.0,
+            reported_press: None,
             reported_cell: None,
             reported_focus: false,
             held_c: None,
