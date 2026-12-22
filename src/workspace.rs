@@ -10,6 +10,7 @@ use gpui::{
     ScrollHandle, Styled, Window, actions, div, prelude::*,
 };
 
+use crate::app::Quit;
 use crate::palette::Palette;
 use crate::panes::{Axis, Divider, Side};
 use crate::session::SessionOptions;
@@ -20,10 +21,12 @@ use crate::title_bar::ButtonSource;
 use crate::view::{TerminalEvent, TerminalView};
 use crate::window_frame::WindowFrame;
 
+mod closing;
 mod dragging;
 mod panes;
 mod tab_bar;
 
+use closing::Target;
 use panes::{Tab, TabId};
 
 actions!(
@@ -62,6 +65,8 @@ pub struct Workspace {
     divider: Option<Divider>,
     /// The last number given to a tab or pane.
     last_id: u64,
+    /// Whether a question about closing something is waiting for an answer.
+    asking: bool,
     /// The visible part of the tab strip, as last drawn.
     strip_bounds: Rc<Cell<Bounds<Pixels>>>,
     strip_scroll: ScrollHandle,
@@ -88,12 +93,21 @@ impl Workspace {
             drag: BarDrag::default(),
             divider: None,
             last_id: 0,
+            asking: false,
             strip_bounds: Rc::default(),
             strip_scroll: ScrollHandle::new(),
             drag_scrolled: None,
         };
         cx.observe_button_layout_changed(window, |_, _, cx| cx.notify())
             .detach();
+        let this = cx.weak_entity();
+        // The system closes the window itself if this says it may.
+        window.on_window_should_close(cx, move |window, cx| {
+            this.update(cx, |workspace, cx| {
+                workspace.may_close(Target::Window, window, cx)
+            })
+            .unwrap_or(true)
+        });
         workspace.open_tab(window, cx);
         workspace
     }
@@ -177,7 +191,7 @@ impl Render for Workspace {
                 workspace.open_tab(window, cx);
             }))
             .on_action(cx.listener(|workspace, _: &CloseTab, window, cx| {
-                workspace.close_tab(workspace.tabs.active_index(), window, cx);
+                workspace.ask_to_close_tab(workspace.tabs.active_index(), window, cx);
             }))
             .on_action(cx.listener(|workspace, _: &NextTab, window, cx| {
                 workspace.tabs.select_next();
@@ -194,7 +208,12 @@ impl Render for Workspace {
             .on_action(cx.listener(|workspace, tab: &SelectTab, window, cx| {
                 workspace.select_tab(tab.0, window, cx);
             }))
-            .on_action(|_: &CloseWindow, window, _| window.remove_window())
+            .on_action(cx.listener(|workspace, _: &CloseWindow, window, cx| {
+                workspace.ask_to_close(Target::Window, window, cx);
+            }))
+            .on_action(cx.listener(|workspace, _: &Quit, window, cx| {
+                workspace.ask_to_close(Target::App, window, cx);
+            }))
             .on_action(cx.listener(|workspace, _: &SplitRight, window, cx| {
                 workspace.split_pane(Axis::Across, window, cx);
             }))
@@ -216,7 +235,7 @@ impl Render for Workspace {
             // Whether this is here is also how the block menu knows to offer it.
             .when(is_split, |contents| {
                 contents.on_action(cx.listener(|workspace, _: &ClosePane, window, cx| {
-                    workspace.close_active_pane(window, cx);
+                    workspace.ask_to_close_active_pane(window, cx);
                 }))
             })
             .child(self.render_tab_bar(window, cx))

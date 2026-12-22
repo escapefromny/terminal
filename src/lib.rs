@@ -11,6 +11,7 @@ pub mod marks;
 pub mod mouse;
 pub mod palette;
 pub mod panes;
+pub mod prompt;
 mod pty_loop;
 pub mod screen;
 pub mod session;

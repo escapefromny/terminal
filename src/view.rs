@@ -176,6 +176,12 @@ impl TerminalView {
         folder.is_dir().then_some(folder)
     }
 
+    /// The command that closing this would stop, if there is one.
+    pub fn running_command(&self) -> Option<String> {
+        let screen = self.session.screen.lock();
+        screen.running_command().map(str::to_owned)
+    }
+
     pub fn session(&self) -> &Session {
         &self.session
     }

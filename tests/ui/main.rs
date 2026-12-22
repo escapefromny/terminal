@@ -2,6 +2,7 @@
 
 mod bar;
 mod blocks;
+mod closing;
 mod control_c;
 mod menu;
 mod new_tab;

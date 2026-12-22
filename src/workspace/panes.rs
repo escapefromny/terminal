@@ -41,6 +41,10 @@ impl Tab {
         Some(&pane.view)
     }
 
+    pub fn views(&self) -> impl Iterator<Item = (PaneId, &Entity<TerminalView>)> {
+        self.views.iter().map(|pane| (pane.id, &pane.view))
+    }
+
     pub fn active_view(&self) -> Option<&Entity<TerminalView>> {
         self.view(self.panes.active())
     }
@@ -160,12 +164,6 @@ impl Workspace {
             self.active_changed(window, cx);
         } else {
             cx.notify();
-        }
-    }
-
-    pub(super) fn close_active_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(pane) = self.tabs.active().map(|tab| tab.panes.active()) {
-            self.close_pane(self.tabs.active_index(), pane, window, cx);
         }
     }
 

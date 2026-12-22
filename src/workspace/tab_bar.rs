@@ -8,6 +8,7 @@ use gpui::{
     px,
 };
 
+use super::closing::Target;
 use super::{Tab, Workspace, dragging};
 use crate::tab_strip::{ARROW_WIDTH, End, MAX_TAB_WIDTH, MIN_TAB_WIDTH};
 use crate::tab_title;
@@ -25,9 +26,13 @@ impl Workspace {
         let active = window.is_window_active();
         let hoverable = title_bar::mouse_is_inside(window);
         let idle = Hsla::from(self.palette.selection);
+        let this = cx.entity();
         let window_buttons = |side: &[_]| {
-            title_bar::buttons(side, active, hoverable, idle, |window, _| {
-                window.remove_window()
+            let workspace = this.clone();
+            title_bar::buttons(side, active, hoverable, idle, move |window, cx| {
+                workspace.update(cx, |workspace, cx| {
+                    workspace.ask_to_close(Target::Window, window, cx);
+                });
             })
         };
         let tabs = self.render_tabs(window, cx);
@@ -196,7 +201,7 @@ impl Workspace {
             .on_mouse_down(
                 MouseButton::Middle,
                 cx.listener(move |workspace, _, window, cx| {
-                    workspace.close_tab(index, window, cx);
+                    workspace.ask_to_close_tab(index, window, cx);
                 }),
             )
             .child(div().flex_1().min_w_0().truncate().child(label))
@@ -209,7 +214,7 @@ impl Workspace {
                             .group_hover(group, |style| style.visible())
                     })
                     .on_click(cx.listener(move |workspace, _, window, cx| {
-                        workspace.close_tab(index, window, cx);
+                        workspace.ask_to_close_tab(index, window, cx);
                     })),
             )
             // The active tab's background already sets it apart from its neighbors.

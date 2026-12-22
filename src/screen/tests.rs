@@ -401,3 +401,19 @@ fn clearing_blocks_keeps_what_is_in_progress() {
     shell.write(&format!("done\r\n\x1b]133;D;0\x07{PROMPT}"));
     assert_eq!(shell.screen.block(0).output(), "working\ndone");
 }
+
+#[test]
+fn a_command_is_running_until_it_ends() {
+    let mut shell = Shell::new();
+    assert_eq!(shell.screen.running_command(), None);
+    shell.start("make");
+    assert_eq!(shell.screen.running_command(), Some("make"));
+    // As it is while it has the whole screen.
+    shell.write("\x1b[?1049h");
+    assert_eq!(shell.screen.running_command(), Some("make"));
+    shell.write("\x1b[?1049l\x1b]133;D;0\x07");
+    assert_eq!(shell.screen.running_command(), None);
+    // One too long to be sent along is still running.
+    shell.write("\x1b]133;A\x07$ \x1b]133;C\x07");
+    assert_eq!(shell.screen.running_command(), Some("A command"));
+}

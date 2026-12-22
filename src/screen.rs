@@ -222,6 +222,12 @@ impl<L: EventListener> Screen<L> {
         }
     }
 
+    /// The command that is running, if the shell says there is one.
+    pub fn running_command(&self) -> Option<&str> {
+        let command = self.live.command.as_deref();
+        self.running.then(|| command.unwrap_or("A command"))
+    }
+
     /// Forgets every finished block. What is in progress stays.
     pub fn clear_blocks(&mut self) {
         self.finished.clear();

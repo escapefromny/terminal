@@ -5,6 +5,7 @@ use gpui::{
     WindowBounds, WindowDecorations, WindowOptions, actions, prelude::*, px, size,
 };
 
+use crate::prompt;
 use crate::session::SessionOptions;
 use crate::title_bar::{self, ButtonSource};
 use crate::view::{
@@ -33,6 +34,10 @@ pub fn run() {
             }
         })
         .detach();
+        // The Mac has a dialog of its own.
+        if !cfg!(target_os = "macos") {
+            prompt::install(cx);
+        }
         bind_keys(cx);
         set_menus(cx);
         open_window(cx);

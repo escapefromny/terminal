@@ -53,6 +53,9 @@ New tabs and panes start in the folder of the pane that had the keyboard. A pane
 shell exits, or from the right-click menu. Drag the line between panes to resize them, and
 double-click it to make them even.
 
+Closing anything with a command still running asks first, and says which. A shell that doesn't mark
+its commands (see Blocks) is closed without asking.
+
 ## Ctrl-C
 
 Ctrl-C copies if text or a block is selected, and lets go of it, so a second press interrupts.
@@ -80,6 +83,7 @@ Off the Mac, Ctrl-V pastes too, except in full-screen programs, which get it the
 | `tab_title.rs` | Tab labels, without our own user and host |
 | `title_bar.rs` | Window buttons and the space kept free for grabbing the window |
 | `window_frame.rs` | Shadow, rounded corners and resizing where the desktop leaves them to us |
+| `prompt.rs` | The dialog for a question, where the desktop doesn't have one |
 | `app.rs` | Shortcuts, menus, the window |
 
 No Tokio: each session has one thread, and it reaches the UI through a channel.
