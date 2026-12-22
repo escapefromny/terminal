@@ -1,6 +1,7 @@
 //! One terminal: its session, and everything the user does to it.
 
 use std::io;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use alacritty_terminal::term::TermMode;
@@ -159,6 +160,16 @@ impl TerminalView {
 
     pub fn title(&self) -> SharedString {
         self.title.clone().unwrap_or(DEFAULT_TITLE.into())
+    }
+
+    /// The folder the shell was in at its last prompt, unless it has gone since or the shell
+    /// doesn't say. While a command runs, over ssh for example, that is where it was started.
+    pub fn folder(&self) -> Option<PathBuf> {
+        let screen = self.session.screen.lock();
+        let live = screen.block(screen.count() - 1);
+        let folder = PathBuf::from(live.info.whereabouts.folder.as_ref()?);
+        drop(screen);
+        folder.is_dir().then_some(folder)
     }
 
     pub fn session(&self) -> &Session {

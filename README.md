@@ -29,6 +29,8 @@ terminal. Full-screen programs get the whole pane.
 | Right-click | Right-click | Everything above, and copy the folder or git branch it ran in |
 | Escape | Escape | Let go |
 
+A new tab starts in the folder of the one that was showing.
+
 While you read a long output, its prompt and command stay pinned at the top. They act like the
 original: click to select the block, drag to select text. A command that is still running is pinned
 only once you scroll up, so nothing covers a program that draws its own screen.

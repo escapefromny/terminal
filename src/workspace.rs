@@ -56,7 +56,8 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    /// Opens with one tab. `options` applies to every tab opened here.
+    /// Opens with one tab. `options` applies to every tab opened here, except that later ones start
+    /// in the folder of the tab that was showing.
     pub fn new(
         options: SessionOptions,
         button_source: ButtonSource,
@@ -95,7 +96,12 @@ impl Workspace {
 
     fn open_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let size = Self::available_grid(window);
-        let started = TerminalView::start(self.options.clone(), size, self.palette.clone());
+        let mut options = self.options.clone();
+        let folder = self.active_view().and_then(|view| view.read(cx).folder());
+        if let Some(folder) = folder {
+            options.working_directory = Some(folder);
+        }
+        let started = TerminalView::start(options, size, self.palette.clone());
         let started = match started {
             Ok(started) => started,
             Err(err) => {

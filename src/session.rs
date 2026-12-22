@@ -176,6 +176,10 @@ impl Session {
         };
         let mut env = environment(variable("LANG").is_some());
         let zdotdir = variable("ZDOTDIR");
+        if let Some(folder) = &options.working_directory {
+            // How the shell knows which symlinks led there. It checks this before believing it.
+            env.insert("PWD".into(), folder.display().to_string());
+        }
         env.extend(options.env);
         env.extend(shell_integration::environment(
             shell.as_deref(),
