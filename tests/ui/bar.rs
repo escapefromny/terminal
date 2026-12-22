@@ -206,6 +206,10 @@ fn a_running_command_can_be_filtered(cx: &mut TestAppContext) {
     // The keyboard is back with the command, whose output keeps being filtered.
     cx.simulate_input("three");
     cx.simulate_keystrokes("enter");
+    // Typing during the answer could put both on one row.
+    wait("the first answer", cx, |cx| {
+        screen(&workspace, cx).matches("three").count() == 2
+    });
     cx.simulate_input("two more");
     cx.simulate_keystrokes("enter");
     // Once as it was typed and once from the command.
