@@ -81,6 +81,7 @@ pub struct Prepared {
     /// One per span of each block, in order.
     lines: Vec<Vec<ShapedLine>>,
     pinned_lines: Vec<ShapedLine>,
+    prompt_lines: Vec<ShapedLine>,
     composing: Option<ShapedLine>,
     hitbox: Hitbox,
 }
@@ -129,7 +130,12 @@ impl Element for TerminalElement {
             (frame, view.composing().to_owned())
         });
         // Scrolling can leave blocks partway through a pixel, which would blur the lines between.
-        for block in frame.blocks.iter_mut().chain(&mut frame.pinned) {
+        for block in frame
+            .blocks
+            .iter_mut()
+            .chain(&mut frame.pinned)
+            .chain(&mut frame.prompt)
+        {
             block.top = window.pixel_snap(px(block.top)).into();
         }
 
@@ -148,6 +154,7 @@ impl Element for TerminalElement {
         };
         let lines = frame.blocks.iter().map(shape_block).collect();
         let pinned_lines = frame.pinned.as_ref().map(shape_block).unwrap_or_default();
+        let prompt_lines = frame.prompt.as_ref().map(shape_block).unwrap_or_default();
         let composing = (!composing.is_empty()).then(|| {
             let color: Hsla = self.view.read(cx).palette().foreground.into();
             let run = TextRun {
@@ -172,6 +179,7 @@ impl Element for TerminalElement {
             frame,
             lines,
             pinned_lines,
+            prompt_lines,
             composing,
             hitbox: window.insert_hitbox(bounds, HitboxBehavior::Normal),
         }
@@ -196,12 +204,16 @@ impl Element for TerminalElement {
             let background = Hsla::from(prepared.frame.background);
             let see_through = background.opacity(settings::opacity(cx));
             window.paint_quad(fill(bounds, see_through).corner_radii(corners));
-            // Blocks stop where a pinned command starts. It can't cover them, as it may be possible
-            // to see through it.
+            // Blocks stop at a pinned command and at the prompt. Those can't cover them, as it may
+            // be possible to see through them.
             let mut below = bounds;
             if let Some(pinned) = &prepared.frame.pinned {
                 let top = bounds.top() + px(pinned.top + pinned.height);
                 below = Bounds::from_corners(point(bounds.left(), top), bounds.bottom_right());
+            }
+            if let Some(prompt) = &prepared.frame.prompt {
+                let end = (bounds.top() + px(prompt.top)).max(below.top());
+                below = Bounds::from_corners(below.origin, point(bounds.right(), end));
             }
             window.with_content_mask(Some(ContentMask { bounds: below }), |window| {
                 for (block, lines) in prepared.frame.blocks.iter().zip(&prepared.lines) {
@@ -210,6 +222,10 @@ impl Element for TerminalElement {
                     cursor_bounds = cursor.or(cursor_bounds);
                 }
             });
+            if let Some(block) = &prepared.frame.prompt {
+                paint::surroundings(block, layout, corners, &palette, window);
+                cursor_bounds = paint::contents(block, &prepared.prompt_lines, layout, window, cx);
+            }
             if let (Some(line), Some(cells)) = (&prepared.composing, cursor_bounds) {
                 let area = Bounds::new(cells.origin, size(line.width(), layout.cell.height));
                 window.paint_quad(fill(area, background));

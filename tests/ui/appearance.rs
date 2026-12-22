@@ -6,7 +6,7 @@ use terminal::title_bar;
 use terminal::view::{cell_size, grid_in};
 use terminal::workspace::OpenSettings;
 
-use super::settings::{click, install};
+use super::settings_tab::{click, install};
 use super::*;
 
 #[gpui::test]

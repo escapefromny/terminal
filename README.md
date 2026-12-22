@@ -40,6 +40,16 @@ is showing. A command can be filtered while it runs, and then stays pinned so it
 something is hidden. The line it is writing always shows, in case it is a question. Buttons for this and the menu are beside the command of the block under the mouse, if
 there is space.
 
+## Scrolling
+
+The prompt stays at the bottom while the blocks scroll above it, so there can be typing at one while
+reading another. Enter goes back to the newest output. A command that is running scrolls like the
+rest, and a full-screen program has the whole view. The settings can have the prompt follow the output
+instead, and scroll away with it.
+
+The scrollbar comes out while scrolling, or with the mouse at the edge. Scrolled up, a button in the
+corner goes back to the bottom, as does Shift-End.
+
 ## Tabs and panes
 
 | Mac | Elsewhere | |
@@ -78,6 +88,9 @@ size = 13            # 6 to 40
 weight = 400         # 100 to 900
 line_height = 1.0    # 0.8 to 2, times what the font asks for
 minimum_contrast = true
+
+[prompt]
+pinned = true        # at the bottom
 
 [cursor]
 shape = "block"      # or "bar" or "underline"

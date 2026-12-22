@@ -149,7 +149,7 @@ impl SettingsView {
             .child(self.button(more, "+", window).on_click(step(1.0)))
     }
 
-    pub(super) fn cursor_section(&self, chosen: &Settings, window: &Window) -> Div {
+    pub(super) fn prompt_section(&self, chosen: &Settings, window: &Window) -> Div {
         let shapes = [
             ("Block", CursorShape::Block),
             ("Bar", CursorShape::Beam),
@@ -186,10 +186,16 @@ impl SettingsView {
                 .child(name)
                 .on_click(move |_, _, cx| apply(cx, |settings| settings.cursor = shape))
         });
-        self.section("Cursor")
-            .child(self.row("Shape", div().flex().gap_5().children(choices)))
+        self.section("Prompt")
             .child(self.row(
-                "Blink",
+                "Keep it at the bottom while output scrolls",
+                self.switch("pinned-prompt", chosen.pinned_prompt, |_, cx| {
+                    apply(cx, |it| it.pinned_prompt = !it.pinned_prompt);
+                }),
+            ))
+            .child(self.row("Cursor", div().flex().gap_5().children(choices)))
+            .child(self.row(
+                "Blinking cursor",
                 self.switch("blink", chosen.blink, |_, cx| {
                     apply(cx, |settings| settings.blink = !settings.blink);
                 }),

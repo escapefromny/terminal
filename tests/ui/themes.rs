@@ -2,7 +2,7 @@ use terminal::palette::Rgb;
 use terminal::settings;
 use terminal::workspace::OpenSettings;
 
-use super::settings::{click, install};
+use super::settings_tab::{click, install};
 use super::*;
 
 /// Lets the panel finish sliding in.

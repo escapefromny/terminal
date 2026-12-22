@@ -118,7 +118,7 @@ impl Render for SettingsView {
         let background = self.color(self.palette.background);
         self.refresh_fields(window, cx);
         let text = self.text_section(&chosen, window, cx);
-        let cursor = self.cursor_section(&chosen, window);
+        let prompt = self.prompt_section(&chosen, window);
         let behind = self.window_section(&chosen, cx);
         let theme = self.theme_section(&chosen, window, cx);
         let panel = self.theme_panel(&chosen, window, cx);
@@ -151,7 +151,7 @@ impl Render for SettingsView {
                     .child(self.line())
                     .child(text)
                     .child(self.line())
-                    .child(cursor)
+                    .child(prompt)
                     .child(self.line())
                     .child(behind)
                     .child(self.line())

@@ -202,10 +202,11 @@ impl<L: EventListener> Screen<L> {
         // Clear of the pinned command and the bar with the query in it.
         let covered = self.pinned_height(index) + 2.0 * self.row_height;
         let highest = self.position_after(top, covered);
-        let lowest = self.position_after(top, self.view - 2.0 * self.row_height);
+        let room = self.room();
+        let lowest = self.position_after(top, room - 2.0 * self.row_height);
         let at_start = top == Position::default() && wanted <= lowest;
         if !at_start && !(highest <= wanted && wanted <= lowest) {
-            let position = self.position_after(wanted, -self.view / 3.0);
+            let position = self.position_after(wanted, -room / 3.0);
             self.scroll_to(position);
         }
     }

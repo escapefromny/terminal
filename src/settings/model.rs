@@ -47,6 +47,9 @@ pub(super) const TEMPLATE: &str = "\
 # line_height = 1.2
 # minimum_contrast = true
 
+[prompt]
+# pinned = false
+
 [cursor]
 # shape = \"bar\"
 # blink = true
@@ -77,6 +80,8 @@ pub struct Settings {
     pub line_height: f32,
     /// Whether to change text in the theme's colors where it can't be read.
     pub minimum_contrast: bool,
+    /// Whether the prompt stays at the bottom while everything else scrolls.
+    pub pinned_prompt: bool,
     pub cursor: CursorShape,
     pub blink: bool,
     /// Whether windows open at the next two rather than at the usual size.
@@ -101,6 +106,7 @@ impl Default for Settings {
             font_weight: 400.0,
             line_height: 1.0,
             minimum_contrast: true,
+            pinned_prompt: true,
             cursor: CursorShape::Block,
             blink: false,
             custom_size: false,
@@ -166,10 +172,11 @@ impl Settings {
         ]
     }
 
-    fn switches(&mut self) -> [(&'static str, &'static str, &mut bool); 5] {
+    fn switches(&mut self) -> [(&'static str, &'static str, &mut bool); 6] {
         [
             ("theme", "follow_system", &mut self.follow_system),
             ("font", "minimum_contrast", &mut self.minimum_contrast),
+            ("prompt", "pinned", &mut self.pinned_prompt),
             ("cursor", "blink", &mut self.blink),
             ("window", "custom_size", &mut self.custom_size),
             ("background", "blur", &mut self.blur),

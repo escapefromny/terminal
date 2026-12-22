@@ -17,6 +17,7 @@ use alacritty_terminal::vte::ansi::CursorStyle;
 use crate::marks::{Mark, Whereabouts};
 
 mod command;
+pub mod dock;
 pub mod filter;
 pub mod find;
 pub mod pinned;
@@ -132,6 +133,10 @@ pub struct Screen<L> {
     /// Whether the shell marks its prompts, and if so whether a command is running.
     marked: bool,
     running: bool,
+    /// Whether the shell is waiting for a command.
+    at_prompt: bool,
+    /// Whether to keep the prompt at the bottom of the view.
+    pins_prompt: bool,
     /// Where the screen was last cleared. Following the output never shows anything above it.
     cleared_at: (BlockId, usize),
     scroll: Scroll,
@@ -162,6 +167,8 @@ impl<L: EventListener> Screen<L> {
             live_id: 0,
             marked: false,
             running: false,
+            at_prompt: false,
+            pins_prompt: false,
             cleared_at: (0, 0),
             scroll: Scroll::Bottom,
             selection: None,
@@ -236,6 +243,7 @@ impl<L: EventListener> Screen<L> {
             Mark::PromptStart(whereabouts) => {
                 self.marked = true;
                 self.finish_block();
+                self.at_prompt = true;
                 self.live.whereabouts = whereabouts;
             }
             Mark::CommandStart { command } => {
@@ -243,6 +251,7 @@ impl<L: EventListener> Screen<L> {
                 self.live.command = command;
                 self.live.output_row = grid.history_size() + grid.cursor.point.line.0 as usize;
                 self.running = true;
+                self.at_prompt = false;
             }
             Mark::CommandEnd { exit } => {
                 if self.running {

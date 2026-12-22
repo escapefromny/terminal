@@ -86,7 +86,9 @@ impl TerminalView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let hovered = self.hovered_block();
-        let screen = self.session.screen.lock();
+        let mut screen = self.session.screen.lock();
+        let extent = screen.extent();
+        let is_away = !screen.is_full_screen() && !screen.is_at_bottom();
         let selected = screen.selected_block().map(|block| block.id);
         let full_screen = screen.is_full_screen();
         // Where each block's command is in view, with the pinned one standing in for its own.
@@ -126,6 +128,7 @@ impl TerminalView {
             })
             .collect();
         drop(screen);
+        let room = self.room();
 
         let rows: Vec<_> = rows
             .into_iter()
@@ -137,7 +140,19 @@ impl TerminalView {
             .relative()
             .size_full()
             .overflow_hidden()
-            .children(rows)
+            // The prompt at the bottom goes over buttons that scroll under it.
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .w_full()
+                    .h(px(room))
+                    .overflow_hidden()
+                    .children(rows),
+            )
+            .children(is_away.then(|| self.jump_button(room, window, cx)))
+            .children(self.render_scrollbar(extent, cx))
             .children(self.render_bar(cx))
     }
 
@@ -175,7 +190,7 @@ impl TerminalView {
         } else {
             GAP
         };
-        let lowest = f32::from(layout.bounds.size.height) - ROOM;
+        let lowest = self.room() - ROOM;
         px(wanted.min(lowest).max(GAP))
     }
 }

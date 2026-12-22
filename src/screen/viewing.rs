@@ -31,10 +31,11 @@ impl<L: EventListener> Screen<L> {
         self.block(index).spacing().height(self.row_height)
     }
 
-    fn lowest(&mut self) -> Position {
+    pub(super) fn lowest(&mut self) -> Position {
         let (id, row) = self.cleared_at;
         let index = self.index_of(id);
-        let offset = if row > 0 && self.block(index).id == id {
+        let stacks = index < self.stacked();
+        let offset = if row > 0 && stacks && self.block(index).id == id {
             let block = self.block(index);
             let row = block.shown_at(row);
             block.spacing().top_of(row, self.row_height)
@@ -42,9 +43,8 @@ impl<L: EventListener> Screen<L> {
             0.0
         };
         let floor = Position { index, offset };
-        scroll::bottom(self.count(), self.view, floor, &mut |index| {
-            self.height(index)
-        })
+        let room = self.room();
+        scroll::bottom(self.stacked(), room, floor, &mut |index| self.height(index))
     }
 
     /// What is at the top of the view.
@@ -55,12 +55,17 @@ impl<L: EventListener> Screen<L> {
         };
         let index = self.index_of(block);
         let exists = self.block(index).id == block;
-        let offset = if exists {
-            offset.min(self.height(index))
+        let wanted = if !exists {
+            Position { index, offset: 0.0 }
+        } else if offset < self.height(index) {
+            Position { index, offset }
         } else {
-            0.0
+            // It ends where the next one starts.
+            Position {
+                index: index + 1,
+                offset: 0.0,
+            }
         };
-        let wanted = Position { index, offset };
         if wanted < lowest {
             wanted
         } else {
@@ -79,7 +84,7 @@ impl<L: EventListener> Screen<L> {
     }
 
     pub(super) fn position_after(&mut self, position: Position, distance: f32) -> Position {
-        scroll::moved(position, distance, self.count(), &mut |index| {
+        scroll::moved(position, distance, self.stacked(), &mut |index| {
             self.height(index)
         })
     }
@@ -95,7 +100,7 @@ impl<L: EventListener> Screen<L> {
         // Keep a couple of rows from the last page for context, in the clear below a pinned command.
         let index = self.top().index;
         let covered = self.pinned_height(index);
-        let page = (self.view - covered - 2.0 * self.row_height).max(self.row_height);
+        let page = (self.room() - covered - 2.0 * self.row_height).max(self.row_height);
         self.scroll_by(pages * page);
     }
 
@@ -156,8 +161,8 @@ impl<L: EventListener> Screen<L> {
     fn reveal(&mut self, index: usize) {
         let start = Position { index, offset: 0.0 };
         let height = self.height(index);
-        let top = self.top();
-        if start < top || height > self.view {
+        let (top, room) = (self.top(), self.room());
+        if start < top || height > room {
             self.scroll_to(start);
             return;
         }
@@ -165,7 +170,7 @@ impl<L: EventListener> Screen<L> {
             index,
             offset: height,
         };
-        let lowest_showing_it = self.position_after(end, -self.view);
+        let lowest_showing_it = self.position_after(end, -room);
         if top < lowest_showing_it {
             self.scroll_to(lowest_showing_it);
         }

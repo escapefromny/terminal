@@ -13,6 +13,7 @@ use crate::mouse::{self, MouseAction};
 use crate::screen::BlockId;
 use crate::screen::selection::{Spot, Unit};
 use crate::screen::spacing::Spacing;
+use crate::session::SessionScreen;
 
 /// Where a block was last drawn.
 #[derive(Clone, Copy, Debug)]
@@ -59,10 +60,12 @@ impl TerminalView {
         let row_height = f32::from(layout.cell.height);
         let column = (x.max(0.0) as usize).min(columns - 1);
 
-        let live = self.placed.last()?;
+        let live = self.prompt.as_ref().or(self.placed.last())?;
         let above = |it: &&Placed| y < it.top + it.height;
         let pinned = self.pinned.as_ref().filter(|_| with_pinned).filter(above);
-        let placed = pinned.or_else(|| self.placed.iter().find(above));
+        // It is over the end of any block that reaches under it.
+        let prompt = self.prompt.as_ref().filter(|it| y >= it.top);
+        let placed = pinned.or(prompt).or_else(|| self.placed.iter().find(above));
         let nearest = placed.unwrap_or(live);
         let row_in = |block: &Placed| block.spacing.row_at(y - block.top, row_height);
         let last = nearest.spacing.rows.saturating_sub(1);
@@ -183,11 +186,32 @@ impl TerminalView {
     pub fn track_mouse(&mut self, position: Option<Point<Pixels>>, cx: &mut Context<Self>) {
         let bounds = self.layout.map(|layout| layout.bounds);
         self.mouse = position.filter(|at| bounds.is_some_and(|bounds| bounds.contains(at)));
+        self.approach_scrollbar(cx);
         let hovered = self.hovered_block();
         if self.hovered != hovered {
             self.hovered = hovered;
             cx.notify();
         }
+    }
+
+    /// Whether the mouse is below what is in view. The prompt counts too while there is more to see
+    /// above it.
+    fn is_past_the_end(&self, y: Pixels, screen: &SessionScreen) -> bool {
+        let Some(layout) = self.layout else {
+            return false;
+        };
+        let end = if screen.is_at_bottom() {
+            layout.bounds.size.height
+        } else {
+            px(self.room())
+        };
+        y > layout.bounds.top() + end
+    }
+
+    /// The height of the part that scrolls.
+    pub(super) fn room(&self) -> f32 {
+        let height = self.layout.map_or(0.0, |it| it.bounds.size.height.into());
+        self.prompt.map_or(height, |prompt| prompt.top.max(0.0))
     }
 
     pub fn mouse_move(&mut self, event: &MouseMoveEvent, hovered: bool, cx: &mut Context<Self>) {
@@ -202,7 +226,7 @@ impl TerminalView {
                 let mut screen = self.session.screen.lock();
                 if event.position.y < layout.bounds.top() + px(covered) {
                     screen.scroll_by(-row);
-                } else if event.position.y > layout.bounds.bottom() {
+                } else if self.is_past_the_end(event.position.y, &screen) {
                     screen.scroll_by(row);
                 }
             }
@@ -266,6 +290,7 @@ impl TerminalView {
         if event.modifiers.shift || !(reports || pages) {
             if distance != px(0.0) {
                 self.with_screen(|screen| screen.scroll_by(-f32::from(distance)), cx);
+                self.show_scrollbar(cx);
             }
             return;
         }

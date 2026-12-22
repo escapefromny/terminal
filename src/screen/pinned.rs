@@ -26,7 +26,12 @@ impl<L: EventListener> Screen<L> {
         if self.is_full_screen() {
             return None;
         }
-        let Position { index, offset } = self.top();
+        let position = self.top();
+        // What is left of a block above an empty view is too little to need its command.
+        if position.index >= self.stacked() || self.gap_above(position) > 0.0 {
+            return None;
+        }
+        let Position { index, offset } = position;
         // A running program, or one that cleared the screen, laid out what is in view itself. Don't
         // cover any of it unless the user has gone looking further up.
         // What a filter leaves was laid out by us, and has to say what it was filtered from.

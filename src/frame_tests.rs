@@ -27,6 +27,7 @@ fn capture_all(screen: &mut Screen<VoidListener>, focused: bool) -> Frame {
         cursor_shows: true,
         height: 4.0 * ROW + 2.0 * BLOCK_PADDING,
         row_height: ROW,
+        pins_prompt: false,
     };
     Frame::capture(screen, viewing)
 }
@@ -253,6 +254,7 @@ fn a_pinned_command_is_captured_as_it_was_shown() {
         cursor_shows: true,
         height: 10.0 * ROW,
         row_height: ROW,
+        pins_prompt: false,
     };
     let frame = Frame::capture(&mut screen, viewing);
     let pinned = frame.pinned.unwrap();
@@ -364,6 +366,7 @@ fn a_blinking_cursor_keeps_its_place_while_it_is_out_of_sight() {
             cursor_shows,
             height: 100.0,
             row_height: ROW,
+            pins_prompt: false,
         };
         let frame = Frame::capture(&mut screen, viewing);
         frame.blocks[0].cursor.unwrap()

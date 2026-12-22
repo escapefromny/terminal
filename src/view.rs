@@ -17,7 +17,9 @@ use crate::keys::{self, KeyStyle};
 use crate::palette::Palette;
 use crate::screen::BlockId;
 use crate::session::{GridSize, Session, SessionEvent, SessionOptions, SessionScreen};
+use crate::settings;
 use blink::Blink;
+use scrollbar::Scrollbar;
 
 mod bar;
 mod blink;
@@ -29,6 +31,7 @@ mod menu;
 mod overlay;
 mod pointer;
 mod render;
+mod scrollbar;
 pub(crate) mod tip;
 
 use bar::Bar;
@@ -80,6 +83,8 @@ pub struct TerminalView {
     placed: Vec<Placed>,
     /// The command drawn over the first of them.
     pinned: Option<Placed>,
+    /// The prompt, if it is kept at the bottom.
+    prompt: Option<Placed>,
     selecting: bool,
     /// Whether the mouse went down on the pinned command.
     pressed_pinned: bool,
@@ -98,6 +103,7 @@ pub struct TerminalView {
     mouse: Option<Point<Pixels>>,
     hovered: Option<BlockId>,
     blink: Blink,
+    scrollbar: Scrollbar,
     bar: Option<Bar>,
     menu: Option<BlockMenu>,
     _events: Task<()>,
@@ -141,6 +147,8 @@ impl TerminalView {
             layout: None,
             placed: Vec::new(),
             pinned: None,
+            prompt: None,
+            scrollbar: Scrollbar::default(),
             selecting: false,
             pressed_pinned: false,
             click_block: None,
@@ -219,10 +227,12 @@ impl TerminalView {
             cursor_shows,
             height: layout.bounds.size.height.into(),
             row_height: layout.cell.height.into(),
+            pins_prompt: settings::current(cx).pinned_prompt,
         };
         let frame = Frame::capture(&mut self.session.screen.lock(), viewing);
         self.placed = frame.blocks.iter().map(Placed::from).collect();
         self.pinned = frame.pinned.as_ref().map(Placed::from);
+        self.prompt = frame.prompt.as_ref().map(Placed::from);
         frame
     }
 
@@ -250,7 +260,8 @@ impl TerminalView {
         *self.session.screen.lock().term.mode()
     }
 
-    /// Sends input the user typed, which also returns the view to the prompt.
+    /// Sends input the user typed, which also returns the view to the prompt. One that is in view
+    /// anyway can be typed at while looking further up, until the command is sent.
     pub fn type_bytes(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
         if bytes.is_empty() {
             return;
@@ -258,7 +269,9 @@ impl TerminalView {
         {
             let mut screen = self.session.screen.lock();
             screen.deselect();
-            screen.scroll_to_bottom();
+            if !screen.is_docked() || bytes.contains(&b'\r') {
+                screen.scroll_to_bottom();
+            }
         }
         self.session.write(bytes);
         self.restart_blink();

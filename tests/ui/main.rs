@@ -10,7 +10,9 @@ mod new_tab;
 mod new_window;
 mod panes;
 mod pinned;
-mod settings;
+mod scrolling;
+#[path = "settings.rs"]
+mod settings_tab;
 mod tab_bar;
 mod tab_strip;
 mod terminal_view;
@@ -26,6 +28,7 @@ use gpui::{
 use terminal::app::bind_keys;
 use terminal::screen::{BLOCK_PADDING, OUTPUT_GAP, rows};
 use terminal::session::SessionOptions;
+use terminal::settings;
 use terminal::title_bar::{ButtonSource, MIN_GRAB_WIDTH};
 use terminal::view::TerminalView;
 use terminal::workspace::{CloseTab, NewTab, NextTab, PreviousTab, SelectTab, Workspace};
@@ -46,6 +49,13 @@ fn open_with<'a>(
     cx: &'a mut TestAppContext,
 ) -> (Entity<Workspace>, &'a mut VisualTestContext) {
     allow_many_shells();
+    cx.update(|cx| {
+        // Most tests look for things from the top of the view, where they are without this.
+        if settings::path(cx).is_none() {
+            settings::install("/nowhere/terminal.toml".into(), cx);
+        }
+        settings::change(cx, |settings| settings.pinned_prompt = false);
+    });
     cx.executor().allow_parking();
     cx.update(bind_keys);
     let options = SessionOptions {

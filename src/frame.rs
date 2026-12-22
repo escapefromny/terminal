@@ -96,6 +96,8 @@ pub struct Frame {
     pub blocks: Vec<BlockFrame>,
     /// The command whose output is at the top of the view, to draw over it.
     pub pinned: Option<BlockFrame>,
+    /// The prompt, if it is kept at the bottom while the blocks scroll.
+    pub prompt: Option<BlockFrame>,
 }
 
 /// How to show a screen.
@@ -108,65 +110,91 @@ pub struct Viewing<'a> {
     pub cursor_shows: bool,
     pub height: f32,
     pub row_height: f32,
+    /// Whether to keep the prompt at the bottom.
+    pub pins_prompt: bool,
 }
 
 impl Frame {
     pub fn capture<L: EventListener>(screen: &mut Screen<L>, viewing: Viewing) -> Self {
         screen.set_view(viewing.height, viewing.row_height);
+        screen.pin_prompt(viewing.pins_prompt);
         screen.update_filter();
         screen.update_find();
-        let (first, mut top) = if screen.is_full_screen() {
+        // Where the part that scrolls ends, and the prompt that doesn't starts.
+        let dock_top = screen.dock_top();
+        let room = screen.room();
+        let live = screen.count() - 1;
+        let (blocks, mut top) = if screen.is_full_screen() {
             // A full-screen program gets the whole view to itself.
-            (screen.count() - 1, 0.0)
+            (live..live + 1, 0.0)
         } else {
             let position = screen.top();
-            (position.index, -position.offset)
+            let end = if dock_top.is_some() { live } else { live + 1 };
+            let gap = screen.gap_above(position);
+            (position.index..end, gap - position.offset)
         };
 
-        let mut blocks = Vec::new();
-        for index in first..screen.count() {
-            if top >= viewing.height {
+        let mut shown = Vec::new();
+        for index in blocks {
+            if top >= room {
                 break;
             }
             let height = screen.height(index);
-            let is_live = index + 1 == screen.count();
-            let cursor = is_live.then(|| cursor(screen, viewing)).flatten();
-            let block = screen.block(index);
-            let cursor = cursor
-                .filter(|cursor| block.is_shown(cursor.line))
-                .map(|cursor| Cursor {
-                    line: block.shown_at(cursor.line),
-                    ..cursor
-                });
-            let spacing = block.spacing();
-            let visible = spacing.rows_between(-top, viewing.height - top, viewing.row_height);
-
-            let capture = Capture::new(screen, viewing, cursor);
-            let highlights = highlights(screen, block, visible.clone());
-            let (fills, spans) = capture.block(block, visible, &highlights);
-            blocks.push(BlockFrame {
-                id: block.id,
-                top,
-                height,
-                first_row: 0,
-                spacing,
-                fills,
-                spans,
-                cursor,
-                failed: block.info.failed(),
-                selected: capture.selected_block == Some(block.id),
-                divided: index > 0 && !screen.is_full_screen(),
-                filtered: block.filtered.is_some(),
-            });
+            shown.push(capture_block(screen, viewing, index, top, room));
             top += height;
         }
 
         let background = Color::Named(NamedColor::Background);
         Self {
             background: viewing.palette.resolve(background, screen.term.colors()),
-            blocks,
+            blocks: shown,
             pinned: pinned::capture(screen, viewing),
+            prompt: dock_top.map(|top| BlockFrame {
+                // It is set apart even from nothing.
+                divided: true,
+                ..capture_block(screen, viewing, live, top, viewing.height)
+            }),
         }
+    }
+}
+
+/// Captures what shows of a block that starts at `top`, down to `end`.
+fn capture_block<L: EventListener>(
+    screen: &mut Screen<L>,
+    viewing: Viewing,
+    index: usize,
+    top: f32,
+    end: f32,
+) -> BlockFrame {
+    let height = screen.height(index);
+    let is_live = index + 1 == screen.count();
+    let cursor = is_live.then(|| cursor(screen, viewing)).flatten();
+    let block = screen.block(index);
+    let cursor = cursor
+        .filter(|cursor| block.is_shown(cursor.line))
+        .map(|cursor| Cursor {
+            line: block.shown_at(cursor.line),
+            ..cursor
+        });
+    let spacing = block.spacing();
+    let visible = spacing.rows_between(-top, end - top, viewing.row_height);
+
+    let capture = Capture::new(screen, viewing, cursor);
+    let highlights = highlights(screen, block, visible.clone());
+    let (fills, spans) = capture.block(block, visible, &highlights);
+    BlockFrame {
+        id: block.id,
+        top,
+        height,
+        first_row: 0,
+        spacing,
+        fills,
+        spans,
+        cursor,
+        failed: block.info.failed(),
+        selected: capture.selected_block == Some(block.id),
+        divided: index > 0 && !screen.is_full_screen(),
+        filtered: block.filtered.is_some(),
     }
 }
 
