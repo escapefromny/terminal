@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use alacritty_terminal::term::TermMode;
 use terminal::palette::Palette;
+use terminal::screen::selection::{Spot, Unit};
 use terminal::session::{GridSize, Session, SessionEvent, SessionOptions};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -286,4 +287,85 @@ fn prompts_say_where_they_are() {
         assert_eq!(whereabouts.folder, Some(format!("{home}/{folder}")));
         assert_eq!(whereabouts.branch.as_deref(), branch, "{folder}");
     }
+}
+
+/// Types at the prompt and waits for it to show.
+#[track_caller]
+fn type_at(zsh: &mut Zsh, keys: &[u8], shown: &str) {
+    zsh.session.write(keys.to_vec());
+    zsh.wait(shown, |zsh| zsh.last().ends_with(shown));
+}
+
+/// The place of some text in the block in progress.
+fn find(zsh: &Zsh, text: &str) -> Spot {
+    let screen = zsh.session.screen.lock();
+    let block = screen.block(screen.count() - 1);
+    let row = |row| terminal::screen::rows::text(block.grid, (row, 0), (row, usize::MAX));
+    let (row, column) = (0..block.rows)
+        .find_map(|index| Some((index, row(index).find(text)?)))
+        .unwrap();
+    Spot {
+        block: block.id,
+        row,
+        column,
+        right_half: false,
+    }
+}
+
+#[test]
+fn the_line_can_be_edited_with_the_mouse() {
+    // One that builds its prompt again each time, after our hook.
+    let theme = "build() { PS1='%1~ %% ' }\nautoload -Uz add-zsh-hook\nadd-zsh-hook precmd build\n";
+    for (name, zshrc) in [("mouse", PLAIN[0].1), ("mouse-theme", theme)] {
+        let mut zsh = Zsh::start(name, &[(".zshrc", zshrc)]);
+        // The first prompt is drawn before our hook has gone last.
+        zsh.run("true");
+        type_at(&mut zsh, b"echo this is a test", "% echo this is a test");
+
+        let at = find(&zsh, "is a");
+        let keys = zsh.session.screen.lock().move_cursor(at);
+        assert!(keys.is_some(), "{name}: the prompt says where it ends");
+        type_at(
+            &mut zsh,
+            &[&keys.unwrap()[..], b"X"].concat(),
+            "% echo this Xis a test",
+        );
+
+        let (from, to) = (find(&zsh, "Xis"), find(&zsh, " test"));
+        let erase = {
+            let mut screen = zsh.session.screen.lock();
+            screen.select(Unit::Character, from);
+            screen.extend_selection(to);
+            screen.erase_selected().unwrap()
+        };
+        type_at(
+            &mut zsh,
+            &[&erase[..], b"was"].concat(),
+            "% echo this was test",
+        );
+
+        let erase = {
+            let mut screen = zsh.session.screen.lock();
+            assert!(screen.select_input());
+            screen.erase_selected().unwrap()
+        };
+        type_at(&mut zsh, &[&erase[..], b"echo new"].concat(), "% echo new");
+        zsh.session.write(b"\r".to_vec());
+        zsh.wait("output", |zsh| zsh.blocks().len() == 2);
+        assert_eq!(zsh.blocks()[1].1, "new");
+    }
+}
+
+#[test]
+fn a_line_that_wraps_can_be_edited_too() {
+    let mut zsh = Zsh::start("mouse-wrap", PLAIN);
+    let long = format!("echo {} end", "word ".repeat(20).trim());
+    type_at(&mut zsh, long.as_bytes(), &long);
+    let at = find(&zsh, "echo");
+    let keys = zsh.session.screen.lock().move_cursor(at);
+    type_at(
+        &mut zsh,
+        &[&keys.unwrap()[..], b"X"].concat(),
+        &format!("X{long}"),
+    );
 }

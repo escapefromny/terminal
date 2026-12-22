@@ -44,6 +44,12 @@ impl Selected {
         (self.start.0..=self.end.0).contains(&block)
     }
 
+    /// The part in a block, if it is all in that one.
+    pub(super) fn within(&self, block: BlockId) -> Option<(Place, Place)> {
+        let is_whole = self.start.0 == block && self.end.0 == block;
+        is_whole.then_some((self.start.1, self.end.1))
+    }
+
     /// Which columns of a row are selected.
     pub fn columns(&self, block: BlockId, row: usize, columns: usize) -> Range<usize> {
         let here = (block, row);

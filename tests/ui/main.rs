@@ -5,6 +5,7 @@ mod bar;
 mod blocks;
 mod closing;
 mod control_c;
+mod editing;
 mod menu;
 mod new_tab;
 mod new_window;

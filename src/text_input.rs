@@ -51,7 +51,7 @@ impl InputHandler for TerminalInput {
     ) {
         self.view.update(cx, |view, cx| {
             view.set_composing("", cx);
-            view.type_bytes(text.as_bytes().to_vec(), cx);
+            view.type_text(text.as_bytes().to_vec(), cx);
         });
     }
 

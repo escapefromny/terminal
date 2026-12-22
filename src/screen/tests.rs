@@ -13,6 +13,8 @@ mod dock;
 mod filter;
 #[path = "find_tests.rs"]
 mod find;
+#[path = "input_tests.rs"]
+mod input;
 #[path = "live_filter_tests.rs"]
 mod live_filter;
 #[path = "pinned_tests.rs"]

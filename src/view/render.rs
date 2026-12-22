@@ -89,6 +89,8 @@ impl Render for TerminalView {
                 view.copy_selection(cx);
             }))
             .on_action(cx.listener(Self::paste))
+            .on_action(cx.listener(Self::cut))
+            .on_action(cx.listener(Self::select_input))
             .on_action(cx.listener(|view, _: &CopyCommand, _, cx| {
                 view.copy_block(|block| block.info.command.clone(), cx);
             }))

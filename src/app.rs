@@ -7,8 +7,8 @@ use crate::session::SessionOptions;
 use crate::settings::{self, Settings};
 use crate::title_bar::ButtonSource;
 use crate::view::{
-    ClearBlocks, Copy, CopyCommand, CopyOutput, FilterBlock, Find, Paste, ScrollPageDown,
-    ScrollPageUp, ScrollToBottom, ScrollToTop, SelectNewerBlock, SelectOlderBlock,
+    ClearBlocks, Copy, CopyCommand, CopyOutput, Cut, FilterBlock, Find, Paste, ScrollPageDown,
+    ScrollPageUp, ScrollToBottom, ScrollToTop, SelectInput, SelectNewerBlock, SelectOlderBlock,
 };
 use crate::workspace::{
     ClosePane, CloseTab, CloseWindow, FocusPaneAbove, FocusPaneBelow, FocusPaneLeft,
@@ -121,6 +121,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(keys("cmd-shift-[", "ctrl-pageup"), PreviousTab, None),
         KeyBinding::new(keys("cmd-c", "ctrl-shift-c"), Copy, terminal),
         KeyBinding::new(keys("cmd-v", "ctrl-shift-v"), Paste, terminal),
+        KeyBinding::new(keys("cmd-x", "ctrl-shift-x"), Cut, terminal),
+        KeyBinding::new(keys("cmd-a", "ctrl-shift-a"), SelectInput, terminal),
         KeyBinding::new(keys("cmd-shift-c", "ctrl-alt-c"), CopyCommand, terminal),
         KeyBinding::new(keys("cmd-alt-shift-c", "ctrl-alt-o"), CopyOutput, terminal),
         KeyBinding::new(keys("cmd-f", "ctrl-shift-f"), Find, terminal),
@@ -174,8 +176,10 @@ fn set_menus(cx: &mut App) {
             MenuItem::action("Close Window", CloseWindow),
         ]),
         Menu::new("Edit").items([
+            MenuItem::os_action("Cut", Cut, OsAction::Cut),
             MenuItem::os_action("Copy", Copy, OsAction::Copy),
             MenuItem::os_action("Paste", Paste, OsAction::Paste),
+            MenuItem::action("Select Typed Text", SelectInput),
             MenuItem::separator(),
             MenuItem::action("Copy Block Command", CopyCommand),
             MenuItem::action("Copy Block Output", CopyOutput),

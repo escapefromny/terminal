@@ -40,6 +40,19 @@ is showing. A command can be filtered while it runs, and then stays pinned so it
 something is hidden. The line it is writing always shows, in case it is a question. Buttons for this and the menu are beside the command of the block under the mouse, if
 there is space.
 
+## Editing at the prompt
+
+What is typed can be edited as in any text field: click to put the cursor somewhere, select and type
+over it, or cut, paste and delete. The shell still owns the line, so its completion and keys work as
+always. We send it the arrow keys and backspaces that do the same.
+
+| Mac | Elsewhere | |
+|---|---|---|
+| Cmd-A | Ctrl-Shift-A | Select all that is typed, as a triple click does |
+| Cmd-X | Ctrl-Shift-X | Cut |
+
+This needs a shell that marks where its prompt ends (OSC 133;B). Ours has zsh do so.
+
 ## Scrolling
 
 The prompt stays at the bottom while the blocks scroll above it, so there can be typing at one while

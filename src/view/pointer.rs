@@ -146,7 +146,10 @@ impl TerminalView {
                 2 => Unit::Word,
                 _ => Unit::Line,
             };
-            screen.select(unit, hit.spot);
+            // The prompt itself isn't part of the line for this.
+            if unit != Unit::Line || !screen.is_input(hit.spot) || !screen.select_input() {
+                screen.select(unit, hit.spot);
+            }
         }
         drop(screen);
         self.selecting = true;
@@ -265,17 +268,19 @@ impl TerminalView {
         self.selecting = false;
         let previous = self.click_block.take();
         let mut screen = self.session.screen.lock();
-        if screen.selected().is_none() {
-            // A click that selected no text picks the block instead, or lets go of it.
+        let selected = screen.selected().is_some();
+        if !selected {
             screen.deselect();
-            if let Some(id) = hit
-                .and_then(|hit| hit.block)
-                .filter(|&id| previous != Some(id))
-            {
-                screen.toggle_block(id);
-            }
         }
         drop(screen);
+        // A click that selected no text puts the cursor there, or picks the block, or lets go of it.
+        if !selected
+            && let Some((id, spot)) = hit.and_then(|hit| Some((hit.block?, hit.spot)))
+            && !self.click_input(spot, cx)
+            && previous != Some(id)
+        {
+            self.session.screen.lock().toggle_block(id);
+        }
         cx.notify();
     }
 

@@ -20,6 +20,7 @@ mod command;
 pub mod dock;
 pub mod filter;
 pub mod find;
+mod input;
 pub mod pinned;
 pub mod rows;
 pub mod scroll;
@@ -135,6 +136,8 @@ pub struct Screen<L> {
     running: bool,
     /// Whether the shell is waiting for a command.
     at_prompt: bool,
+    /// Where what is typed at the prompt begins, if the shell says.
+    input_start: Option<rows::Place>,
     /// Whether to keep the prompt at the bottom of the view.
     pins_prompt: bool,
     /// Where the screen was last cleared. Following the output never shows anything above it.
@@ -168,6 +171,7 @@ impl<L: EventListener> Screen<L> {
             marked: false,
             running: false,
             at_prompt: false,
+            input_start: None,
             pins_prompt: false,
             cleared_at: (0, 0),
             scroll: Scroll::Bottom,
@@ -244,7 +248,14 @@ impl<L: EventListener> Screen<L> {
                 self.marked = true;
                 self.finish_block();
                 self.at_prompt = true;
+                self.input_start = None;
                 self.live.whereabouts = whereabouts;
+            }
+            Mark::PromptEnd => {
+                let grid = self.term.grid();
+                let point = grid.cursor.point;
+                let row = grid.history_size() + point.line.0 as usize;
+                self.input_start = Some((row, point.column.0));
             }
             Mark::CommandStart { command } => {
                 let grid = self.term.grid();
@@ -263,12 +274,14 @@ impl<L: EventListener> Screen<L> {
                 // At a prompt, all that was pushed out of view is the prompt being redrawn.
                 if self.marked && !self.running {
                     self.term.grid_mut().clear_history();
+                    self.input_start = None;
                 }
                 self.cleared(self.term.grid().history_size());
             }
             Mark::HistoryCleared => {
                 self.finished.clear();
                 self.live.output_row = 0;
+                self.input_start = None;
                 self.cleared(0);
             }
         }
@@ -378,6 +391,8 @@ impl<L: EventListener> Screen<L> {
         if rewraps {
             self.selection = None;
             self.live.output_row = rows::row_after_lines(self.term.grid(), before_output);
+            // The shell draws its prompt again, and says so then.
+            self.input_start = None;
         }
         self.restart_filter();
     }

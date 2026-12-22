@@ -29,7 +29,7 @@ impl TerminalView {
     pub(super) fn paste(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
         let text = cx.read_from_clipboard().and_then(|item| item.text());
         if let Some(text) = text.filter(|text| !text.is_empty()) {
-            self.type_bytes(keys::encode_paste(&text, self.mode()), cx);
+            self.type_text(keys::encode_paste(&text, self.mode()), cx);
         }
     }
 

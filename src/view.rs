@@ -27,6 +27,7 @@ mod buttons;
 mod choice;
 mod clipboard;
 mod control_c;
+mod input;
 mod menu;
 mod overlay;
 mod pointer;
@@ -44,6 +45,8 @@ use pointer::Placed;
 actions!(
     terminal,
     [
+        Cut,
+        SelectInput,
         Copy,
         CopyCommand,
         CopyOutput,
@@ -307,6 +310,10 @@ impl TerminalView {
         let plain_escape = event.keystroke.key == "escape" && !event.keystroke.modifiers.modified();
         if plain_escape && self.session.screen.lock().deselect() {
             cx.notify();
+            cx.stop_propagation();
+            return;
+        }
+        if self.edit_selected(event, cx) {
             cx.stop_propagation();
             return;
         }

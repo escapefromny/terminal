@@ -17,6 +17,8 @@ pub struct Whereabouts {
 pub enum Mark {
     /// The shell is about to draw its prompt.
     PromptStart(Whereabouts),
+    /// The prompt ends here, and what is typed at it begins.
+    PromptEnd,
     /// The shell is about to run a command.
     CommandStart {
         command: Option<String>,
@@ -129,6 +131,7 @@ fn shell_mark(osc: &[u8]) -> Option<Mark> {
             }
             Some(Mark::PromptStart(whereabouts))
         }
+        b"B" => Some(Mark::PromptEnd),
         b"C" => {
             let command = fields
                 .find_map(|field| field.strip_prefix(b"cmdline_url="))
@@ -265,7 +268,7 @@ mod tests {
         for text in [
             "plain text",
             "\x1b]0;133;A\x07",
-            "\x1b]133;B\x07",
+            "\x1b]133;P\x07",
             "\x1b]1337;A\x07",
             "\x1b]133\x07",
             "133;A\x07",
