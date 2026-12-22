@@ -90,12 +90,19 @@ fn the_window_closes_with_its_last_tab(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_window_title_follows_the_active_tab(cx: &mut TestAppContext) {
-    let (_, cx) = open(r"printf '\033]0;busy\007'; sleep 60", cx);
-    wait("the title", cx, |cx| {
-        cx.window_title().as_deref() == Some("busy")
-    });
+    // The process ID gives each tab its own title.
+    let (_, cx) = open(r"printf '\033]0;busy %s\007' $$; sleep 60", cx);
+    let busy = |title: &Option<String>| title.as_ref().is_some_and(|it| it.starts_with("busy"));
+    wait("the first title", cx, |cx| busy(&cx.window_title()));
+    let first = cx.window_title();
+
     cx.dispatch_action(NewTab);
-    assert_eq!(cx.window_title().as_deref(), Some("Terminal"));
+    assert_ne!(cx.window_title(), first);
+    wait("the second title", cx, |cx| busy(&cx.window_title()));
+    assert_ne!(cx.window_title(), first);
+
+    cx.dispatch_action(SelectTab(0));
+    assert_eq!(cx.window_title(), first);
 }
 
 #[gpui::test]
