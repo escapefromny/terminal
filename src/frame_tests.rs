@@ -328,3 +328,25 @@ fn commands_are_bold_and_prompts_are_not() {
     let bold: Vec<_> = frame.spans.iter().map(|span| span.style.bold).collect();
     assert_eq!(bold, [false, true, false]);
 }
+
+#[test]
+fn theme_colors_that_cannot_be_read_are_changed() {
+    let palette = Palette::solarized_dark();
+    let color = |text: &str| capture(text).spans[0].style.color;
+    // Bright black is the background's own color.
+    assert_ne!(color("\x1b[90mx"), palette.ansi[8]);
+    assert_ne!(color("\x1b[38;5;8mx"), palette.ansi[8]);
+    assert_eq!(color("\x1b[34mx"), palette.ansi[4]);
+    // A program that names an exact color means it.
+    assert_eq!(color("\x1b[38;2;0;43;54mx"), palette.background);
+    // On something else it may be fine as it is.
+    assert_eq!(color("\x1b[90;47mx"), palette.ansi[8]);
+    assert_ne!(color("\x1b[7;100;30mx"), palette.ansi[8]);
+}
+
+#[test]
+fn the_arrows_of_a_prompt_keep_the_color_they_continue() {
+    let palette = Palette::solarized_dark();
+    let frame = capture("\x1b[30m\u{e0b0}");
+    assert_eq!(frame.spans[0].style.color, palette.ansi[0]);
+}

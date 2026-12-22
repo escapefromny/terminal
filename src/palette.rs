@@ -3,6 +3,8 @@
 use alacritty_terminal::term::color::Colors;
 use alacritty_terminal::vte::ansi::{Color, NamedColor, Rgb as AnsiRgb};
 
+mod contrast;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rgb {
     pub r: u8,
@@ -16,6 +18,19 @@ impl Rgb {
             r: (value >> 16) as u8,
             g: (value >> 8) as u8,
             b: value as u8,
+        }
+    }
+
+    /// This color with some of another in it, from 0 to 1.
+    pub fn mix(self, other: Self, amount: f32) -> Self {
+        let channel = |a: u8, b: u8| {
+            let (a, b) = (f32::from(a), f32::from(b));
+            (a + (b - a) * amount).round() as u8
+        };
+        Self {
+            r: channel(self.r, other.r),
+            g: channel(self.g, other.g),
+            b: channel(self.b, other.b),
         }
     }
 
@@ -51,34 +66,88 @@ pub struct Palette {
     pub foreground: Rgb,
     pub background: Rgb,
     pub cursor: Rgb,
+    /// Behind selected text.
     pub selection: Rgb,
     /// The tab bar, behind the inactive tabs.
     pub bar: Rgb,
     /// Text that should recede, such as inactive tab titles.
     pub muted: Rgb,
+    /// Text of the window itself, and less important text.
+    pub text: Rgb,
+    pub subtle: Rgb,
+    /// Menus and dialogs, and the lines around them.
+    pub panel: Rgb,
+    pub outline: Rgb,
+    /// What is switched on, chosen or has the keyboard.
+    pub accent: Rgb,
     pub ansi: [Rgb; 16],
+    /// Whether to change text colors that can't be read.
+    pub minimum_contrast: bool,
 }
 
 impl Palette {
+    /// Works out the colors that a terminal theme doesn't have.
+    pub fn new(background: Rgb, foreground: Rgb, accent: Rgb, ansi: [Rgb; 16]) -> Self {
+        let is_light = background.luminance() > foreground.luminance();
+        // Light themes choose soft text, which is too faint for a window's small print.
+        let text = foreground.mix(Rgb::hex(0), if is_light { 0.3 } else { 0.0 });
+        let toward_text = |amount| background.mix(text, amount);
+        let darker = if is_light { 0.05 } else { 0.2 };
+        Self {
+            foreground,
+            background,
+            cursor: accent,
+            selection: toward_text(if is_light { 0.14 } else { 0.18 }),
+            bar: background.mix(Rgb::hex(0), darker),
+            muted: toward_text(0.65),
+            text,
+            subtle: toward_text(0.85),
+            panel: toward_text(0.05),
+            outline: toward_text(0.35),
+            accent,
+            ansi,
+            minimum_contrast: true,
+        }
+    }
+
     pub fn solarized_dark() -> Self {
         Self {
             foreground: Rgb::hex(0xf8f8f2),
             background: Rgb::hex(0x002b36),
-            cursor: Rgb::hex(0x93a1a1),
+            cursor: Rgb::hex(0xcb4b16),
             selection: Rgb::hex(0x0f4b5a),
             bar: Rgb::hex(0x00212b),
             muted: Rgb::hex(0x657b83),
+            text: Rgb::hex(0xeee8d5),
+            subtle: Rgb::hex(0x93a1a1),
+            panel: Rgb::hex(0x073642),
+            outline: Rgb::hex(0x586e75),
+            accent: Rgb::hex(0xcb4b16),
             ansi: [
                 0x073642, 0xdc322f, 0x859900, 0xb58900, 0x268bd2, 0xd33682, 0x2aa198, 0xeee8d5,
                 0x002b36, 0xcb4b16, 0x586e75, 0x657b83, 0x839496, 0x6c71c4, 0x93a1a1, 0xfdf6e3,
             ]
             .map(Rgb::hex),
+            minimum_contrast: true,
         }
     }
 
     /// Laid over the background of a selected block, whatever that background is.
     pub fn over_selected_block(&self) -> gpui::Hsla {
-        gpui::Hsla::from(self.ansi[9]).opacity(0.25)
+        // A bright color, or any color on white, stands out with less of it.
+        let is_strong = self.accent.luminance() > 0.25 || self.background.luminance() > 0.4;
+        gpui::Hsla::from(self.accent).opacity(if is_strong { 0.15 } else { 0.25 })
+    }
+
+    /// Lines, borders and what the mouse is over. It is laid over the background, so that it stands
+    /// out as much when that is see-through.
+    pub fn faint(&self) -> gpui::Hsla {
+        gpui::Hsla::from(self.text).opacity(0.15)
+    }
+
+    /// The same for a block whose command failed.
+    pub fn over_failed_block(&self) -> gpui::Hsla {
+        gpui::Hsla::from(self.ansi[1]).opacity(0.18)
     }
 
     /// Resolves a cell's color, honoring colors a program has redefined.

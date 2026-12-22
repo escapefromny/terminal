@@ -61,6 +61,11 @@ impl Field {
         &self.focus_handle
     }
 
+    pub fn set_palette(&mut self, palette: Arc<Palette>, cx: &mut Context<Self>) {
+        self.palette = palette;
+        cx.notify();
+    }
+
     pub fn text(&self) -> &str {
         self.edit.as_str()
     }

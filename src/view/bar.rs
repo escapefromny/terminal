@@ -1,8 +1,8 @@
 //! The bar for typing what to find, or what to filter a block by.
 
 use gpui::{
-    Context, Entity, Hsla, IntoElement, KeyDownEvent, MouseButton, ParentElement, SharedString,
-    Stateful, Styled, Subscription, Window, div, prelude::*, px,
+    Context, Entity, IntoElement, KeyDownEvent, MouseButton, ParentElement, SharedString, Stateful,
+    Styled, Subscription, Window, div, prelude::*, px,
 };
 
 use super::TerminalView;
@@ -174,7 +174,7 @@ impl TerminalView {
         let border = if options.query.is_invalid() {
             self.palette.ansi[1]
         } else {
-            self.palette.ansi[10]
+            self.palette.outline
         };
         let bar = div()
             .id("bar")
@@ -279,9 +279,12 @@ impl TerminalView {
         about: &'static str,
         on: bool,
     ) -> Stateful<gpui::Div> {
-        let hover = Hsla::from(self.palette.selection);
+        let hover = self.palette.faint();
         let (text, background) = if on {
-            (self.palette.ansi[15], self.color(self.palette.ansi[4]))
+            (
+                self.palette.accent.text_on(),
+                self.color(self.palette.accent),
+            )
         } else {
             (self.palette.muted, gpui::transparent_black())
         };

@@ -3,20 +3,20 @@ use gpui::{TestAppContext, WindowBackgroundAppearance};
 use super::*;
 
 /// A settings file of its own, removed afterwards.
-struct File(PathBuf);
+pub(super) struct File(pub PathBuf);
 
 impl File {
-    fn new(name: &str) -> Self {
+    pub fn new(name: &str) -> Self {
         let folder = format!("terminal-settings-{name}-{}", std::process::id());
         Self(std::env::temp_dir().join(folder).join("terminal.toml"))
     }
 
-    fn write(&self, text: &str) {
+    pub fn write(&self, text: &str) {
         fs::create_dir_all(self.0.parent().unwrap()).unwrap();
         fs::write(&self.0, text).unwrap();
     }
 
-    fn read(&self) -> String {
+    pub fn read(&self) -> String {
         fs::read_to_string(&self.0).unwrap()
     }
 }
@@ -41,9 +41,16 @@ fn nothing_said_means_the_defaults() {
 #[test]
 fn everything_is_read() {
     let (settings, problems) = read(
-        "font = { family = \"Hack\", size = 14.5 }\n[background]\nopacity = 0.85\nblur = true",
+        "font = { family = \"Hack\", size = 14.5, minimum_contrast = false }\n\
+         [background]\nopacity = 0.85\nblur = true\n\
+         [theme]\nname = \"A\"\nfollow_system = true\nlight = \"B\"\ndark = \"C\"",
     );
     let expected = Settings {
+        theme: "A".into(),
+        follow_system: true,
+        light_theme: "B".into(),
+        dark_theme: "C".into(),
+        minimum_contrast: false,
         font_family: Some("Hack".into()),
         font_size: 14.5,
         opacity: 0.85,

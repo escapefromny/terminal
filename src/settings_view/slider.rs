@@ -36,8 +36,8 @@ impl SettingsView {
                     .absolute()
                     .size_full(),
             )
-            .child(bar(TRACK).bg(self.color(self.palette.selection)))
-            .child(bar(filled).bg(self.color(self.palette.ansi[4])))
+            .child(bar(TRACK).bg(self.color(self.palette.muted)))
+            .child(bar(filled).bg(self.color(self.palette.accent)))
             .child(
                 div()
                     .absolute()
@@ -45,7 +45,7 @@ impl SettingsView {
                     .top(px(3.0))
                     .size(KNOB)
                     .rounded_full()
-                    .bg(self.color(self.palette.ansi[15])),
+                    .bg(gpui::white()),
             )
             .on_mouse_down(
                 MouseButton::Left,

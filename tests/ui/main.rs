@@ -12,6 +12,7 @@ mod settings;
 mod tab_bar;
 mod tab_strip;
 mod terminal_view;
+mod themes;
 mod window_frame;
 
 use std::time::{Duration, Instant};

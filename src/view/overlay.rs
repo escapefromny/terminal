@@ -110,6 +110,11 @@ impl TerminalView {
                         let background = Hsla::from(self.palette.background);
                         let behind = if selected == Some(it.id) {
                             background.blend(self.palette.over_selected_block())
+                        } else if screen
+                            .block_by_id(it.id)
+                            .is_some_and(|block| block.info.failed())
+                        {
+                            background.blend(self.palette.over_failed_block())
                         } else {
                             background
                         };

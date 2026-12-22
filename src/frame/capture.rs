@@ -145,8 +145,13 @@ impl<'a> Capture<'a> {
         if cell.flags.contains(Flags::DIM) {
             fg = fg.dimmed();
         }
+        let mut source = cell.fg;
         if cell.flags.contains(Flags::INVERSE) {
             std::mem::swap(&mut fg, &mut bg);
+            source = cell.bg;
+        }
+        if belongs_to_theme(source) && !is_shape(cell.c) {
+            fg = self.palette.readable(fg, bg);
         }
         let underline = if cell.flags.contains(Flags::UNDERCURL) {
             Some(Underline::Curly)
@@ -167,4 +172,18 @@ impl<'a> Capture<'a> {
         };
         (style, bg)
     }
+}
+
+/// Whether a color is one the theme decides, so that a program can't have counted on how it looks.
+fn belongs_to_theme(color: Color) -> bool {
+    match color {
+        Color::Named(_) => true,
+        Color::Indexed(index) => index < 16,
+        Color::Spec(_) => false,
+    }
+}
+
+/// Lines, blocks and the arrows of prompts, which have to match a color beside them.
+fn is_shape(character: char) -> bool {
+    matches!(character, ' ' | '\u{2500}'..='\u{259f}' | '\u{e0b0}'..='\u{e0d7}')
 }

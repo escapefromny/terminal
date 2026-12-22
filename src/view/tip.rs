@@ -34,7 +34,7 @@ pub fn tip(
     palette: &Palette,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     let text = text.into();
-    let colors = [palette.ansi[14], palette.bar, palette.ansi[10]].map(Hsla::from);
+    let colors = [palette.subtle, palette.bar, palette.outline].map(Hsla::from);
     move |_, cx| {
         let text = text.clone();
         cx.new(|_| Tip { text, colors }).into()

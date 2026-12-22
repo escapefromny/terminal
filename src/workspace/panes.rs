@@ -228,7 +228,7 @@ impl Workspace {
             && let Some(bounds) = layout.bounds(terminals.panes.active())
         {
             let line = Bounds::new(bounds.origin, size(bounds.size.width, ACTIVE_LINE));
-            let color = Hsla::from(self.palette.ansi[4]);
+            let color = Hsla::from(self.palette.accent);
             shown.push(place(line).bg(color).into_any_element());
         }
         let hoverable = title_bar::mouse_is_inside(window);

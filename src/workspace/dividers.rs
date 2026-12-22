@@ -24,7 +24,7 @@ impl Workspace {
         hoverable: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let hover = Hsla::from(self.palette.ansi[4]);
+        let hover = Hsla::from(self.palette.accent);
         let (line, cursor) = (
             divider.line,
             match divider.axis {

@@ -65,9 +65,16 @@ The gear across from the window's buttons opens them in a tab. They are kept in
 within a second. Saving from the tab leaves its comments and anything unknown in it alone.
 
 ```toml
+[theme]
+name = "Dracula"
+follow_system = false   # true for the next two instead
+light = "Solarized Light"
+dark = "Solarized Dark"
+
 [font]
 family = "Fira Code"
 size = 13            # 6 to 40
+minimum_contrast = true
 
 [background]
 opacity = 0.9        # 0.3 to 1
@@ -82,6 +89,21 @@ settings stay as they were and nothing is saved over it.
 | Cmd-, | Ctrl-, | Settings |
 | Cmd-+, Cmd-- | Ctrl-+, Ctrl-- | Larger and smaller text |
 | Cmd-0 | Ctrl-0 | Usual text size |
+
+Ten themes come with it: Solarized Dark and Light, Dracula, Nord, Gruvbox Dark, One Dark, Tokyo Night,
+Catppuccin Mocha, Monokai and GitHub Light. A file in `themes/` next to the settings adds one, or
+replaces ours of the same name. The rest of the window's colors are worked out from it.
+
+```toml
+name = "Mine"           # or else the file's name
+background = "#101010"
+foreground = "#f0f0f0"
+accent = "#ff8800"      # the cursor, switches and selected blocks
+ansi = [ "#000000", … ] # 16 of them
+```
+
+`minimum_contrast` changes text that is nearly the color of what is behind it, such as Solarized's
+bright black. It leaves alone exact colors that a program asked for, and the shapes in prompts.
 
 Where the background can be seen through, nothing may be painted over it twice: the terminals, the tab
 bar and the settings each paint their own, and the window paints none.
@@ -116,6 +138,7 @@ Off the Mac, Ctrl-V pastes too, except in full-screen programs, which get it the
 | `prompt.rs` | The dialog for a question, where the desktop doesn't have one |
 | `settings.rs`, `settings/` | What the user chose, and its file |
 | `settings_view.rs`, `settings_view/` | The settings tab |
+| `palette.rs`, `palette/`, `theme.rs` | Colors, keeping text readable, and the themes |
 | `app.rs` | Shortcuts, menus, the window |
 
 No Tokio: each session has one thread, and it reaches the UI through a channel.

@@ -92,7 +92,7 @@ impl Workspace {
     ) -> Self {
         let mut workspace = Self {
             tabs: TabList::default(),
-            palette: Arc::new(Palette::solarized_dark()),
+            palette: settings::palette(cx),
             options,
             button_source,
             user: std::env::var("USER").unwrap_or_default(),
@@ -108,11 +108,13 @@ impl Workspace {
         cx.observe_button_layout_changed(window, |_, _, cx| cx.notify())
             .detach();
         window.set_background_appearance(settings::current(cx).appearance());
-        settings::observe(window, cx, |_, window, cx| {
+        settings::observe(window, cx, |workspace, window, cx| {
             window.set_background_appearance(settings::current(cx).appearance());
-            cx.notify();
+            workspace.use_palette(settings::palette(cx), cx);
         })
         .detach();
+        cx.observe_window_appearance(window, |_, _, cx| settings::system_theme_changed(cx))
+            .detach();
         let this = cx.weak_entity();
         // The system closes the window itself if this says it may.
         window.on_window_should_close(cx, move |window, cx| {
@@ -123,6 +125,17 @@ impl Workspace {
         });
         workspace.open_tab(window, cx);
         workspace
+    }
+
+    fn use_palette(&mut self, palette: Arc<Palette>, cx: &mut Context<Self>) {
+        cx.notify();
+        if self.palette == palette {
+            return;
+        }
+        for (_, view) in self.tabs.iter().flat_map(Tab::views) {
+            view.update(cx, |view, cx| view.set_palette(&palette, cx));
+        }
+        self.palette = palette;
     }
 
     pub fn tab_count(&self) -> usize {

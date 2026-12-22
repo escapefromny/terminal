@@ -3,6 +3,8 @@
 use gpui::WindowBackgroundAppearance;
 use toml_edit::{DocumentMut, Item, Table, Value};
 
+use crate::theme::{DEFAULT_DARK, DEFAULT_LIGHT};
+
 pub const DEFAULT_FONT: &str = if cfg!(target_os = "macos") {
     "Menlo"
 } else {
@@ -18,9 +20,16 @@ pub const MIN_OPACITY: f32 = 0.3;
 pub(super) const TEMPLATE: &str = "\
 # Settings for Terminal. They apply as soon as this file is saved.
 
+[theme]
+# name = \"Dracula\"
+# follow_system = true
+# light = \"Solarized Light\"
+# dark = \"Solarized Dark\"
+
 [font]
 # family = \"Menlo\"
 # size = 13
+# minimum_contrast = true
 
 [background]
 # opacity = 0.9
@@ -29,9 +38,16 @@ pub(super) const TEMPLATE: &str = "\
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
+    pub theme: String,
+    /// Whether to use the next two instead, as the desktop goes from light to dark.
+    pub follow_system: bool,
+    pub light_theme: String,
+    pub dark_theme: String,
     /// `None` for the default.
     pub font_family: Option<String>,
     pub font_size: f32,
+    /// Whether to change text in the theme's colors where it can't be read.
+    pub minimum_contrast: bool,
     /// How solid the background is.
     pub opacity: f32,
     /// Whether what shows through is blurred, where the desktop can do that.
@@ -41,8 +57,13 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            theme: DEFAULT_DARK.into(),
+            follow_system: false,
+            light_theme: DEFAULT_LIGHT.into(),
+            dark_theme: DEFAULT_DARK.into(),
             font_family: None,
             font_size: DEFAULT_SIZE,
+            minimum_contrast: true,
             opacity: 1.0,
             blur: false,
         }
@@ -52,6 +73,14 @@ impl Default for Settings {
 impl Settings {
     pub fn resize_text(&mut self, by: f32) {
         self.font_size = (self.font_size + by).clamp(*SIZES.start(), *SIZES.end());
+    }
+
+    pub fn theme_for(&self, dark: bool) -> &str {
+        match (self.follow_system, dark) {
+            (false, _) => &self.theme,
+            (true, false) => &self.light_theme,
+            (true, true) => &self.dark_theme,
+        }
     }
 
     /// How the desktop should treat what is behind the window.
@@ -88,16 +117,33 @@ impl Settings {
         if let Some(opacity) = number("background", "opacity", MIN_OPACITY..=1.0) {
             settings.opacity = opacity;
         }
-        if let Some(item) = document.get("font").and_then(|it| it.get("family")) {
-            settings.font_family = item.as_str().map(str::to_owned);
-            if settings.font_family.is_none() {
-                problems.push("font.family should be a name in quotes".into());
+        let mut text = |section: &str, key: &str| {
+            let item = document.get(section)?.get(key)?;
+            if !item.is_str() {
+                problems.push(format!("{section}.{key} should be a name in quotes"));
+            }
+            item.as_str().map(str::to_owned)
+        };
+        settings.font_family = text("font", "family");
+        for (key, name) in [
+            ("name", &mut settings.theme),
+            ("light", &mut settings.light_theme),
+            ("dark", &mut settings.dark_theme),
+        ] {
+            if let Some(chosen) = text("theme", key) {
+                *name = chosen;
             }
         }
-        if let Some(item) = document.get("background").and_then(|it| it.get("blur")) {
-            match item.as_bool() {
-                Some(blur) => settings.blur = blur,
-                None => problems.push("background.blur should be true or false".into()),
+        for (section, key, on) in [
+            ("theme", "follow_system", &mut settings.follow_system),
+            ("font", "minimum_contrast", &mut settings.minimum_contrast),
+            ("background", "blur", &mut settings.blur),
+        ] {
+            if let Some(item) = document.get(section).and_then(|it| it.get(key)) {
+                match item.as_bool() {
+                    Some(value) => *on = value,
+                    None => problems.push(format!("{section}.{key} should be true or false")),
+                }
             }
         }
         (settings, problems)
@@ -121,8 +167,33 @@ impl Settings {
         if self.opacity != current.opacity {
             set(document, "background", "opacity", tidy(self.opacity));
         }
-        if self.blur != current.blur {
-            set(document, "background", "blur", self.blur.into());
+        for (section, key, on, was) in [
+            (
+                "theme",
+                "follow_system",
+                self.follow_system,
+                current.follow_system,
+            ),
+            (
+                "font",
+                "minimum_contrast",
+                self.minimum_contrast,
+                current.minimum_contrast,
+            ),
+            ("background", "blur", self.blur, current.blur),
+        ] {
+            if on != was {
+                set(document, section, key, on.into());
+            }
+        }
+        for (key, name, was) in [
+            ("name", &self.theme, &current.theme),
+            ("light", &self.light_theme, &current.light_theme),
+            ("dark", &self.dark_theme, &current.dark_theme),
+        ] {
+            if name != was {
+                set(document, "theme", key, name.as_str().into());
+            }
         }
     }
 }

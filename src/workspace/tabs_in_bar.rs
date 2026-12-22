@@ -125,7 +125,7 @@ impl Workspace {
                         .top(px(11.0))
                         .w(px(1.0))
                         .h(px(16.0))
-                        .bg(Hsla::from(self.palette.selection)),
+                        .bg(self.palette.faint()),
                 )
             })
     }
@@ -133,7 +133,7 @@ impl Workspace {
     /// A tab's background and text.
     fn tab_colors(&self, index: usize) -> (Hsla, Hsla) {
         let (background, text) = if index == self.tabs.active_index() {
-            (self.palette.background, self.palette.ansi[14])
+            (self.palette.background, self.palette.subtle)
         } else {
             (self.palette.bar, self.palette.muted)
         };
@@ -152,7 +152,7 @@ impl Workspace {
             End::Left => ("more-left", "‹", 90.0),
             End::Right => ("more-right", "›", 270.0),
         };
-        let hover = Hsla::from(self.palette.ansi[14]);
+        let hover = Hsla::from(self.palette.subtle);
         div()
             .id(name)
             .debug_selector(|| name.into())

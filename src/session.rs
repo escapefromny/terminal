@@ -85,7 +85,7 @@ pub struct Listener {
     pty: PtySender,
     events: async_channel::Sender<SessionEvent>,
     change_pending: Arc<AtomicBool>,
-    palette: Arc<Palette>,
+    palette: Arc<FairMutex<Arc<Palette>>>,
     size: Arc<FairMutex<GridSize>>,
 }
 
@@ -115,7 +115,7 @@ impl EventListener for Listener {
             Event::Exit => self.emit(SessionEvent::Exited),
             Event::PtyWrite(text) => self.reply(text),
             Event::ColorRequest(index, format) => {
-                let color = self.palette.indexed(index);
+                let color = self.palette.lock().indexed(index);
                 self.reply(format(Rgb {
                     r: color.r,
                     g: color.g,
@@ -159,6 +159,7 @@ pub struct Session {
     pty: PtySender,
     change_pending: Arc<AtomicBool>,
     size: Arc<FairMutex<GridSize>>,
+    palette: Arc<FairMutex<Arc<Palette>>>,
 }
 
 impl Session {
@@ -201,12 +202,13 @@ impl Session {
         let (sender, receiver) = pty_loop::channel()?;
         let (events, events_rx) = async_channel::unbounded();
         let change_pending = Arc::new(AtomicBool::new(false));
+        let palette = Arc::new(FairMutex::new(palette));
         let size_cell = Arc::new(FairMutex::new(size));
         let listener = Listener {
             pty: sender.clone(),
             events,
             change_pending: change_pending.clone(),
-            palette,
+            palette: palette.clone(),
             size: size_cell.clone(),
         };
         let screen = Arc::new(FairMutex::new(Screen::new(&size, listener.clone())));
@@ -218,9 +220,15 @@ impl Session {
                 pty: sender,
                 change_pending,
                 size: size_cell,
+                palette,
             },
             events_rx,
         ))
+    }
+
+    /// Changes the colors that programs asking for them are told.
+    pub fn set_palette(&self, palette: Arc<Palette>) {
+        *self.palette.lock() = palette;
     }
 
     /// Call before reading the grid for a frame, so that any later change is announced again.

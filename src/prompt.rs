@@ -1,5 +1,7 @@
 //! The dialog for a question, for desktops where the system has none to offer.
 
+use std::sync::Arc;
+
 use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla, IntoElement,
     KeyDownEvent, MouseButton, ParentElement, PromptButton, PromptResponse, Render, SharedString,
@@ -7,6 +9,7 @@ use gpui::{
 };
 
 use crate::palette::Palette;
+use crate::settings;
 use crate::window_frame::WindowFrame;
 
 /// Asks every question with our own dialog from now on.
@@ -18,7 +21,7 @@ pub fn install(cx: &mut App) {
             buttons: buttons.to_vec(),
             chosen: 0,
             focus_handle: cx.focus_handle(),
-            palette: Palette::solarized_dark(),
+            palette: settings::palette(cx),
         });
         handle.with_view(dialog, window, cx)
     });
@@ -31,7 +34,7 @@ struct Dialog {
     /// The button that Enter presses.
     chosen: usize,
     focus_handle: FocusHandle,
-    palette: Palette,
+    palette: Arc<Palette>,
 }
 
 impl EventEmitter<PromptResponse> for Dialog {}
@@ -68,9 +71,9 @@ impl Dialog {
         let palette = &self.palette;
         let chosen = index == self.chosen;
         let (text, background) = if chosen {
-            (palette.ansi[15], palette.ansi[4])
+            (palette.accent.text_on(), palette.accent)
         } else {
-            (palette.ansi[7], palette.selection)
+            (palette.text, palette.selection)
         };
         let background = Hsla::from(background);
         div()
@@ -116,16 +119,16 @@ impl Render for Dialog {
             .p_4()
             .rounded_lg()
             .border_1()
-            .border_color(Hsla::from(palette.ansi[10]))
-            .bg(Hsla::from(palette.ansi[0]))
+            .border_color(Hsla::from(palette.outline))
+            .bg(Hsla::from(palette.panel))
             .shadow_lg()
             .text_size(px(13.0))
-            .text_color(Hsla::from(palette.ansi[14]))
+            .text_color(Hsla::from(palette.subtle))
             .child(
                 div()
                     .text_size(px(15.0))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(Hsla::from(palette.ansi[7]))
+                    .text_color(Hsla::from(palette.text))
                     .child(self.message.clone()),
             )
             .children(self.detail.clone().map(|detail| div().child(detail)))

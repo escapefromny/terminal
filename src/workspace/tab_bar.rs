@@ -25,7 +25,7 @@ impl Workspace {
         let corners = WindowFrame::of(window).corners();
         let active = window.is_window_active();
         let hoverable = title_bar::mouse_is_inside(window);
-        let idle = Hsla::from(self.palette.selection);
+        let idle = self.palette.faint();
         let this = cx.entity();
         let window_buttons = |side: &[_]| {
             let workspace = this.clone();
@@ -166,7 +166,7 @@ impl Workspace {
         label: impl IntoElement,
         hoverable: bool,
     ) -> Stateful<Div> {
-        let hover = Hsla::from(self.palette.selection);
+        let hover = self.palette.faint();
         div()
             .id(id)
             .flex()

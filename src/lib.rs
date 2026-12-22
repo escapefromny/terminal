@@ -23,6 +23,7 @@ pub mod tab_strip;
 pub mod tab_title;
 pub mod tabs;
 mod text_input;
+pub mod theme;
 pub mod title_bar;
 pub mod view;
 pub mod window_frame;

@@ -8,10 +8,10 @@ use terminal::workspace::{OpenSettings, SplitRight};
 use super::*;
 
 /// A settings file of its own, removed afterwards.
-struct File(PathBuf);
+pub struct File(PathBuf);
 
 impl File {
-    fn read(&self) -> String {
+    pub fn read(&self) -> String {
         std::fs::read_to_string(&self.0).unwrap_or_default()
     }
 }
@@ -22,7 +22,7 @@ impl Drop for File {
     }
 }
 
-fn install(name: &str, cx: &mut TestAppContext) -> File {
+pub fn install(name: &str, cx: &mut TestAppContext) -> File {
     let folder = format!("terminal-ui-settings-{name}-{}", std::process::id());
     let path = std::env::temp_dir().join(folder).join("terminal.toml");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -33,7 +33,7 @@ fn install(name: &str, cx: &mut TestAppContext) -> File {
     File(path)
 }
 
-fn click(selector: &'static str, cx: &mut VisualTestContext) {
+pub fn click(selector: &'static str, cx: &mut VisualTestContext) {
     let at = center(selector, cx);
     cx.simulate_click(at, Modifiers::default());
 }

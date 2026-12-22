@@ -139,10 +139,7 @@ impl TerminalView {
             }
             if index > 0 {
                 let line = div().my_1().mx_2().h(px(1.0));
-                rows.push(
-                    line.bg(self.color(self.palette.selection))
-                        .into_any_element(),
-                );
+                rows.push(line.bg(self.palette.faint()).into_any_element());
             }
             for &choice in *group {
                 rows.push(self.menu_row(menu, choice, window, cx).into_any_element());
@@ -173,8 +170,8 @@ impl TerminalView {
             .p_1()
             .rounded_md()
             .border_1()
-            .border_color(self.color(self.palette.ansi[10]))
-            .bg(self.color(self.palette.ansi[0]))
+            .border_color(self.color(self.palette.outline))
+            .bg(self.color(self.palette.panel))
             .shadow_lg()
             .text_size(px(13.0))
             .children(rows);
@@ -211,9 +208,9 @@ impl TerminalView {
         let highlighted = menu.highlighted == Some(choice);
         let palette = &self.palette;
         let (text, keys) = match (possible, highlighted) {
-            (_, true) => (palette.ansi[15], palette.ansi[7]),
-            (true, false) => (palette.ansi[7], palette.muted),
-            (false, false) => (palette.ansi[10], palette.ansi[10]),
+            (_, true) => (palette.accent.text_on(), palette.accent.text_on()),
+            (true, false) => (palette.text, palette.muted),
+            (false, false) => (palette.outline, palette.outline),
         };
         let action = choice.action();
         let keys_text = action.and_then(|it| shortcut(it.as_ref(), &self.focus_handle, window));
@@ -228,7 +225,7 @@ impl TerminalView {
             .h(px(24.0))
             .rounded_sm()
             .text_color(self.color(text))
-            .when(highlighted, |row| row.bg(Hsla::from(palette.ansi[4])))
+            .when(highlighted, |row| row.bg(Hsla::from(palette.accent)))
             .child(choice.label())
             .children(keys_text.map(|text| div().text_color(self.color(keys)).child(text)))
             .when(possible, |row| {

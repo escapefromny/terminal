@@ -51,7 +51,7 @@ impl TerminalView {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let lit = Hsla::from(self.palette.ansi[4]);
+        let lit = Hsla::from(self.palette.accent);
         let muted = Hsla::from(self.palette.muted);
         let shortcut = shortcut(&FilterBlock, &self.focus_handle, window);
         let tip_text = shortcut.map_or("Filter block".into(), |keys| {
@@ -94,7 +94,7 @@ impl TerminalView {
         behind: Option<Hsla>,
         draw: fn(Bounds<Pixels>, Hsla, &mut Window),
     ) -> Stateful<gpui::Div> {
-        let light = Hsla::from(self.palette.ansi[7]).opacity(0.15);
+        let light = Hsla::from(self.palette.text).opacity(0.15);
         let hover = behind.map_or(light, |behind| behind.blend(light));
         div()
             .id(id)

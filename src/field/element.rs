@@ -66,9 +66,9 @@ impl Element for FieldElement {
         let palette = &field.palette;
         let empty = field.text().is_empty();
         let (text, color): (SharedString, Hsla) = if empty {
-            (field.placeholder.clone(), palette.ansi[10].into())
+            (field.placeholder.clone(), palette.muted.into())
         } else {
-            (field.text().to_owned().into(), palette.ansi[7].into())
+            (field.text().to_owned().into(), palette.text.into())
         };
         let style = window.text_style();
         let run = |len: usize, composing: bool| TextRun {
@@ -121,7 +121,7 @@ impl Element for FieldElement {
                 point(left + x(selected.start), bounds.top()),
                 point(left + x(selected.end), bounds.bottom()),
             );
-            fill(area, Hsla::from(palette.ansi[4]).opacity(0.5))
+            fill(area, Hsla::from(palette.accent).opacity(0.5))
         });
         let cursor = (focused && selected.is_empty()).then(|| {
             let origin = point(left + cursor, bounds.top() + px(2.0));

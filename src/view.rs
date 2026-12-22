@@ -162,6 +162,16 @@ impl TerminalView {
         &self.palette
     }
 
+    pub fn set_palette(&mut self, palette: &Arc<Palette>, cx: &mut Context<Self>) {
+        self.palette = palette.clone();
+        self.session.set_palette(palette.clone());
+        if let Some(bar) = &self.bar {
+            bar.field
+                .update(cx, |field, cx| field.set_palette(palette.clone(), cx));
+        }
+        cx.notify();
+    }
+
     pub fn title(&self) -> SharedString {
         self.title.clone().unwrap_or(DEFAULT_TITLE.into())
     }
