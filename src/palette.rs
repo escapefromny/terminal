@@ -76,6 +76,11 @@ impl Palette {
         }
     }
 
+    /// Laid over the background of a selected block, whatever that background is.
+    pub fn over_selected_block(&self) -> gpui::Hsla {
+        gpui::Hsla::from(self.ansi[9]).opacity(0.25)
+    }
+
     /// Resolves a cell's color, honoring colors a program has redefined.
     pub fn resolve(&self, color: Color, overrides: &Colors) -> Rgb {
         let index = match color {

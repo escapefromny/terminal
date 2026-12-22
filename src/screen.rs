@@ -40,7 +40,7 @@ const SLACK: usize = 2_000;
 const MAX_FINISHED_ROWS: usize = 20_000;
 
 /// Space above and below a block's text.
-pub const BLOCK_PADDING: f32 = 8.0;
+pub const BLOCK_PADDING: f32 = 16.0;
 
 /// Identifies a block for as long as it exists. Later blocks have higher numbers.
 pub type BlockId = u64;

@@ -293,6 +293,7 @@ fn what_was_searched_for_stands_out() {
             ..Filter::default()
         }),
     );
+    screen.scroll_to_top();
     let frame = capture_all(&mut screen, true).blocks.remove(0);
     assert!(frame.filtered);
     // The hidden line leaves no gap.

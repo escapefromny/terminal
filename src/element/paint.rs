@@ -24,7 +24,6 @@ pub(super) fn surroundings(
         point(view.left(), view.top() + px(block.top)),
         size(view.size.width, px(block.height)),
     );
-    let accent = Hsla::from(palette.selection);
     if block.selected {
         // At the bottom of the view, follow the window's corners instead of poking out of them.
         let reaches_bottom = area.bottom() >= view.bottom();
@@ -36,12 +35,10 @@ pub(super) fn surroundings(
         } else {
             (area, Corners::default())
         };
-        let border = Hsla::from(palette.ansi[4]);
-        window.paint_quad(fill(area, accent.opacity(0.35)).corner_radii(corners));
-        window.paint_quad(outline(area, border, BorderStyle::default()).corner_radii(corners));
+        window.paint_quad(fill(area, palette.over_selected_block()).corner_radii(corners));
     } else if block.divided {
         let line = Bounds::new(area.origin, size(area.size.width, px(1.0)));
-        window.paint_quad(fill(line, accent));
+        window.paint_quad(fill(line, Hsla::from(palette.selection)));
     }
     if block.failed {
         let bottom = area.bottom().min(view.bottom() - corners.bottom_left);
@@ -65,11 +62,9 @@ pub(super) fn behind_pinned(
     );
     window.paint_quad(fill(area, background));
     surroundings(block, layout, Corners::default(), palette, window);
-    if !block.selected {
-        let origin = point(area.left(), area.bottom() - px(1.0));
-        let line = Bounds::new(origin, size(area.size.width, px(1.0)));
-        window.paint_quad(fill(line, Hsla::from(palette.selection)));
-    }
+    let origin = point(area.left(), area.bottom() - px(1.0));
+    let line = Bounds::new(origin, size(area.size.width, px(1.0)));
+    window.paint_quad(fill(line, Hsla::from(palette.selection)));
 }
 
 /// Paints a block's text, returning where its cursor is.

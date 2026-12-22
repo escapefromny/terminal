@@ -31,7 +31,7 @@ fn second(cx: &mut VisualTestContext) -> Point<Pixels> {
         .update(|window, _| terminal::view::cell_size(window))
         .height;
     let first = cell(1, cx);
-    point(first.x, first.y + height * 3.0 + px(16.0))
+    point(first.x, first.y + height * 3.0 + px(BLOCK_PADDING * 2.0))
 }
 
 fn right_click(at: Point<Pixels>, cx: &mut VisualTestContext) {

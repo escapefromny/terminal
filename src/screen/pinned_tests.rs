@@ -1,7 +1,10 @@
 use super::super::pinned::Pinned;
 use super::*;
 
-const VIEW: f32 = 100.0;
+const VIEW: f32 = 150.0;
+
+/// A pinned row with all of its padding.
+const PINNED: f32 = ROW + 2.0 * BLOCK_PADDING;
 
 /// Room for a pinned row.
 fn shell() -> Shell {
@@ -32,7 +35,7 @@ fn a_command_stays_while_its_output_passes() {
         index: 0,
         rows: 0..1,
         top: 0.0,
-        height: 26.0,
+        height: PINNED,
     };
     assert_eq!(pinned_at(&mut shell, 0, 100.0), Some(expected.clone()));
     // It is there without scrolling too, as soon as the command is done.
@@ -46,7 +49,10 @@ fn it_appears_without_a_jump() {
     shell.count(30);
     // At first it covers exactly what the command did, plus as much as has scrolled.
     let pinned = pinned_at(&mut shell, 0, 3.0).unwrap();
-    assert_eq!((pinned.top, pinned.height), (0.0, 21.0));
+    assert_eq!(
+        (pinned.top, pinned.height),
+        (0.0, ROW + BLOCK_PADDING + 3.0)
+    );
 }
 
 #[test]
@@ -55,11 +61,11 @@ fn the_next_block_pushes_it_out() {
     shell.count(30);
     shell.count(30);
     // The first block is 31 rows and its padding.
-    let height = 326.0;
-    let pinned = pinned_at(&mut shell, 0, height - 26.0).unwrap();
+    let height = 31.0 * ROW + 2.0 * BLOCK_PADDING;
+    let pinned = pinned_at(&mut shell, 0, height - PINNED).unwrap();
     assert_eq!(pinned.top, 0.0);
     let pinned = pinned_at(&mut shell, 0, height - 10.0).unwrap();
-    assert_eq!((pinned.index, pinned.top), (0, -16.0));
+    assert_eq!((pinned.index, pinned.top), (0, 10.0 - PINNED));
     assert_eq!(pinned_at(&mut shell, 0, height), None);
     assert_eq!(pinned_at(&mut shell, 1, 0.0), None);
     assert_eq!(pinned_at(&mut shell, 1, 50.0).unwrap().index, 1);
@@ -99,7 +105,7 @@ fn prompts_of_several_lines_are_kept_without_leading_blanks() {
     // The blank line has to scroll away first.
     assert_eq!(pinned_at(&mut shell, index, 10.0), None);
     let pinned = pinned_at(&mut shell, index, 40.0).unwrap();
-    assert_eq!((pinned.rows, pinned.height), (1..3, 36.0));
+    assert_eq!((pinned.rows, pinned.height), (1..3, PINNED + ROW));
 }
 
 #[test]

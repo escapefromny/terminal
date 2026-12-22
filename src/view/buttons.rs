@@ -39,12 +39,15 @@ impl TerminalView {
         })
     }
 
+    /// `behind` is what to hide text with, for a button that has to go on top of some.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn block_buttons(
         &self,
         id: BlockId,
         top: f32,
         wanted: bool,
         filtered: bool,
+        behind: Option<Hsla>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -58,13 +61,14 @@ impl TerminalView {
             .block_button(
                 ("filter-block", id),
                 if filtered { lit } else { muted },
+                behind,
                 funnel,
             )
             .debug_selector(move || format!("filter-{id}"))
             .tooltip(tip(tip_text, &self.palette))
             .on_click(cx.listener(move |view, _, window, cx| view.toggle_filter(id, window, cx)));
         let more = wanted.then(|| {
-            self.block_button(("more", id), muted, dots)
+            self.block_button(("more", id), muted, behind, dots)
                 .debug_selector(move || format!("more-{id}"))
                 .on_mouse_down(
                     MouseButton::Left,
@@ -87,17 +91,18 @@ impl TerminalView {
         &self,
         id: impl Into<ElementId>,
         color: Hsla,
+        behind: Option<Hsla>,
         draw: fn(Bounds<Pixels>, Hsla, &mut Window),
     ) -> Stateful<gpui::Div> {
-        let hover = Hsla::from(self.palette.selection);
+        let light = Hsla::from(self.palette.ansi[7]).opacity(0.15);
+        let hover = behind.map_or(light, |behind| behind.blend(light));
         div()
             .id(id)
             .w(px(WIDTH))
             // Exactly a row, to stay clear of the text above and below.
             .h(self.layout.map_or(px(16.0), |layout| layout.cell.height))
             .rounded_sm()
-            // Solid, since a filter's can be on top of text.
-            .bg(Hsla::from(self.palette.background))
+            .when_some(behind, |button, behind| button.bg(behind))
             .hover(move |style| style.bg(hover))
             .cursor_pointer()
             .occlude()

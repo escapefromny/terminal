@@ -104,20 +104,28 @@ impl TerminalView {
                 }
                 let top = self.room_for_buttons(&screen, it, if wanted { 2 } else { 1 });
                 // One that is filtered says so even if there is no room, since it is hiding things.
-                let (top, wanted) = match top {
-                    Some(top) => (top, wanted),
-                    None if filtered => (self.top_of(it), false),
+                let (top, wanted, behind) = match top {
+                    Some(top) => (top, wanted, None),
+                    None if filtered => {
+                        let background = Hsla::from(self.palette.background);
+                        let behind = if selected == Some(it.id) {
+                            background.blend(self.palette.over_selected_block())
+                        } else {
+                            background
+                        };
+                        (self.top_of(it), false, Some(behind))
+                    }
                     None => return None,
                 };
-                Some((it.id, top, wanted, filtered))
+                Some((it.id, top, wanted, filtered, behind))
             })
             .collect();
         drop(screen);
 
         let rows: Vec<_> = rows
             .into_iter()
-            .map(|(block, top, wanted, filtered)| {
-                self.block_buttons(block, top, wanted, filtered, window, cx)
+            .map(|(block, top, wanted, filtered, behind)| {
+                self.block_buttons(block, top, wanted, filtered, behind, window, cx)
             })
             .collect();
         div()

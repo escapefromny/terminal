@@ -20,7 +20,7 @@ use gpui::{
     VisualTestContext, point, px,
 };
 use terminal::app::bind_keys;
-use terminal::screen::rows;
+use terminal::screen::{BLOCK_PADDING, rows};
 use terminal::session::SessionOptions;
 use terminal::title_bar::{ButtonSource, MIN_GRAB_WIDTH};
 use terminal::view::TerminalView;
@@ -120,7 +120,7 @@ fn cell(column: usize, cx: &mut VisualTestContext) -> Point<Pixels> {
     let tab_bar = cx.debug_bounds("tab-0").unwrap().bottom();
     let size = cx.update(|window, _| terminal::view::cell_size(window));
     let x = terminal::view::PADDING + size.width * (column as f32 + 0.25);
-    point(x, tab_bar + terminal::view::PADDING + size.height * 0.5)
+    point(x, tab_bar + px(BLOCK_PADDING) + size.height * 0.5)
 }
 
 /// Presses the middle of a tab and drags it by `distance`, without letting go.

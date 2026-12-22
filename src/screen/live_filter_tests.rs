@@ -170,7 +170,7 @@ fn it_keeps_up_with_more_output_than_is_kept() {
 #[test]
 fn a_filtered_command_is_pinned_while_it_is_followed() {
     let mut shell = Shell::new();
-    shell.screen.set_view(100.0, ROW);
+    shell.screen.set_view(150.0, ROW);
     shell.start("tail");
     shell.write(&"ok\r\n".repeat(30));
     assert_eq!(shell.screen.pinned(), None);

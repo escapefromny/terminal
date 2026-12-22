@@ -10,7 +10,7 @@ pub type PaneId = u64;
 
 /// Panes are never made smaller than this by splitting or dragging.
 const MIN_WIDTH: Pixels = px(140.0);
-const MIN_HEIGHT: Pixels = px(70.0);
+const MIN_HEIGHT: Pixels = px(90.0);
 
 /// The line between two panes.
 pub const LINE: Pixels = px(1.0);

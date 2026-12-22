@@ -86,10 +86,10 @@ fn there_is_a_smallest_pane() {
     while panes.split(Axis::Down, splits + 1, area()) {
         splits += 1;
     }
-    assert_eq!(splits, 3);
+    assert_eq!(splits, 2);
     // Failing to split changes nothing.
-    assert_eq!(panes.active(), 3);
-    assert_eq!(shown(&panes).len(), 4);
+    assert_eq!(panes.active(), 2);
+    assert_eq!(shown(&panes).len(), 3);
 }
 
 #[test]
