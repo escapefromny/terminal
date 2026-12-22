@@ -3,9 +3,9 @@
 use gpui::{
     App, Bounds, ContentMask, Corners, CursorStyle, DispatchPhase, Element, ElementId, Entity,
     Font, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, ShapedLine, Size,
-    StrikethroughStyle, Style, TextRun, UnderlineStyle, Window, fill, font, point, px, relative,
-    size,
+    MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, ShapedLine,
+    Size, StrikethroughStyle, Style, TextRun, UnderlineStyle, Window, fill, font, point, px,
+    relative, size,
 };
 
 use crate::frame::{BlockFrame, Frame, TextStyle, Underline};
@@ -256,6 +256,14 @@ impl TerminalElement {
                 if phase == DispatchPhase::Bubble {
                     let hovered = hitbox.is_hovered(window);
                     view.update(cx, |view, cx| view.mouse_move(event, hovered, cx));
+                }
+            }
+        });
+        window.on_mouse_event({
+            let view = self.view.clone();
+            move |_: &MouseExitEvent, phase, _, cx| {
+                if phase == DispatchPhase::Bubble {
+                    view.update(cx, |view, cx| view.track_mouse(None, cx));
                 }
             }
         });

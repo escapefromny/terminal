@@ -8,8 +8,8 @@ use gpui::{
 use crate::session::SessionOptions;
 use crate::title_bar::{self, ButtonSource};
 use crate::view::{
-    Copy, CopyCommand, CopyOutput, Paste, ScrollPageDown, ScrollPageUp, ScrollToBottom,
-    ScrollToTop, SelectNewerBlock, SelectOlderBlock,
+    ClearBlocks, Copy, CopyCommand, CopyOutput, FilterBlock, Find, Paste, ScrollPageDown,
+    ScrollPageUp, ScrollToBottom, ScrollToTop, SelectNewerBlock, SelectOlderBlock,
 };
 use crate::window_frame::WindowFrame;
 use crate::workspace::{
@@ -96,7 +96,10 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(keys("cmd-c", "ctrl-shift-c"), Copy, terminal),
         KeyBinding::new(keys("cmd-v", "ctrl-shift-v"), Paste, terminal),
         KeyBinding::new(keys("cmd-shift-c", "ctrl-alt-c"), CopyCommand, terminal),
-        KeyBinding::new(keys("cmd-alt-c", "ctrl-alt-o"), CopyOutput, terminal),
+        KeyBinding::new(keys("cmd-alt-shift-c", "ctrl-alt-o"), CopyOutput, terminal),
+        KeyBinding::new(keys("cmd-f", "ctrl-shift-f"), Find, terminal),
+        KeyBinding::new(keys("alt-shift-f", "ctrl-alt-f"), FilterBlock, terminal),
+        KeyBinding::new(keys("cmd-k", "ctrl-shift-k"), ClearBlocks, terminal),
         KeyBinding::new(keys("cmd-up", "ctrl-shift-up"), SelectOlderBlock, terminal),
         KeyBinding::new(
             keys("cmd-down", "ctrl-shift-down"),
@@ -139,10 +142,15 @@ fn set_menus(cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action("Copy Block Command", CopyCommand),
             MenuItem::action("Copy Block Output", CopyOutput),
+            MenuItem::separator(),
+            MenuItem::action("Find…", Find),
         ]),
         Menu::new("Blocks").items([
             MenuItem::action("Select Previous Block", SelectOlderBlock),
             MenuItem::action("Select Next Block", SelectNewerBlock),
+            MenuItem::separator(),
+            MenuItem::action("Filter Block", FilterBlock),
+            MenuItem::action("Clear Blocks", ClearBlocks),
         ]),
         Menu::new("Window").items([
             MenuItem::action("Next Tab", NextTab),

@@ -1,7 +1,9 @@
 //! The window driven as a user would, with real shells behind it.
 
+mod bar;
 mod blocks;
 mod control_c;
+mod menu;
 mod pinned;
 mod tab_bar;
 mod tab_strip;
@@ -82,6 +84,20 @@ fn wait(
 #[track_caller]
 fn wait_for_text(workspace: &Entity<Workspace>, text: &str, cx: &mut VisualTestContext) {
     wait(text, cx, |cx| screen(workspace, cx).contains(text));
+}
+
+fn clipboard(cx: &mut VisualTestContext) -> Option<String> {
+    cx.read_from_clipboard().and_then(|item| item.text())
+}
+
+/// Waits for this many blocks, counting the one in progress, and draws them.
+#[track_caller]
+fn wait_for_blocks(workspace: &Entity<Workspace>, count: usize, cx: &mut VisualTestContext) {
+    wait("the blocks", cx, |cx| {
+        active(workspace, cx).read_with(cx, |view, _| view.session().screen.lock().count() == count)
+    });
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
 }
 
 fn state(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> (usize, usize) {

@@ -5,24 +5,33 @@ use std::sync::Arc;
 
 use alacritty_terminal::term::TermMode;
 use gpui::{
-    ClipboardItem, Context, EventEmitter, FocusHandle, IntoElement, KeyDownEvent, ParentElement,
-    Pixels, Render, SharedString, Styled, Task, Window, actions, div, prelude::*, px,
+    ClipboardItem, Context, EventEmitter, FocusHandle, KeyDownEvent, Pixels, Point, SharedString,
+    Task, Window, actions, px,
 };
 
 pub use crate::element::cell_size;
-use crate::element::{GridLayout, TerminalElement, grid_in};
+use crate::element::{GridLayout, grid_in};
 use crate::frame::{Frame, Viewing};
 use crate::keys::{self, KeyStyle};
 use crate::palette::Palette;
 use crate::screen::BlockId;
-use crate::screen::viewing::Step;
 use crate::session::{GridSize, Session, SessionEvent, SessionOptions, SessionScreen};
 
+mod bar;
+mod choice;
 mod clipboard;
 mod control_c;
+mod menu;
+mod overlay;
 mod pointer;
+mod render;
+mod tip;
 
+use bar::Bar;
+pub use bar::Purpose;
+pub use choice::Choice;
 pub use control_c::HOLD;
+use menu::BlockMenu;
 use pointer::Placed;
 
 actions!(
@@ -37,7 +46,10 @@ actions!(
         ScrollToTop,
         ScrollToBottom,
         SelectOlderBlock,
-        SelectNewerBlock
+        SelectNewerBlock,
+        Find,
+        FilterBlock,
+        ClearBlocks
     ]
 );
 
@@ -76,6 +88,11 @@ pub struct TerminalView {
     /// What the program was last told about focus.
     reported_focus: bool,
     held_c: Option<control_c::Held>,
+    /// Where the mouse is, while it is over the terminal, and the block that was drawn as hovered.
+    mouse: Option<Point<Pixels>>,
+    hovered: Option<BlockId>,
+    bar: Option<Bar>,
+    menu: Option<BlockMenu>,
     _events: Task<()>,
 }
 
@@ -124,6 +141,10 @@ impl TerminalView {
             reported_cell: None,
             reported_focus: false,
             held_c: None,
+            mouse: None,
+            hovered: None,
+            bar: None,
+            menu: None,
             _events: task,
         }
     }
@@ -212,6 +233,10 @@ impl TerminalView {
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // Keys that a field or menu inside has no use for aren't meant for the shell either.
+        if !self.focus_handle.is_focused(window) {
+            return;
+        }
         if self.control_c(event, window, cx) {
             cx.stop_propagation();
             return;
@@ -256,45 +281,4 @@ pub struct Started {
     session: Session,
     events: async_channel::Receiver<SessionEvent>,
     palette: Arc<Palette>,
-}
-
-impl Render for TerminalView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.report_focus(window);
-        div()
-            .key_context("Terminal")
-            .track_focus(&self.focus_handle)
-            .size_full()
-            .on_action(cx.listener(|view, _: &Copy, _, cx| {
-                view.copy_selection(cx);
-            }))
-            .on_action(cx.listener(Self::paste))
-            .on_action(cx.listener(|view, _: &CopyCommand, _, cx| {
-                view.copy_block(|block| block.info.command.clone(), cx);
-            }))
-            .on_action(cx.listener(|view, _: &CopyOutput, _, cx| {
-                view.copy_block(|block| Some(block.output()), cx);
-            }))
-            .on_action(cx.listener(|view, _: &ScrollPageUp, _, cx| {
-                view.with_screen(|screen| screen.scroll_page(-1.0), cx);
-            }))
-            .on_action(cx.listener(|view, _: &ScrollPageDown, _, cx| {
-                view.with_screen(|screen| screen.scroll_page(1.0), cx);
-            }))
-            .on_action(cx.listener(|view, _: &ScrollToTop, _, cx| {
-                view.with_screen(SessionScreen::scroll_to_top, cx);
-            }))
-            .on_action(cx.listener(|view, _: &ScrollToBottom, _, cx| {
-                view.with_screen(SessionScreen::scroll_to_bottom, cx);
-            }))
-            .on_action(cx.listener(|view, _: &SelectOlderBlock, _, cx| {
-                view.with_screen(|screen| screen.step_block(Step::Older), cx);
-            }))
-            .on_action(cx.listener(|view, _: &SelectNewerBlock, _, cx| {
-                view.with_screen(|screen| screen.step_block(Step::Newer), cx);
-            }))
-            .on_key_down(cx.listener(Self::key_down))
-            .on_key_up(cx.listener(Self::key_up))
-            .child(TerminalElement::new(cx.entity()))
-    }
 }

@@ -20,10 +20,6 @@ fn open_long(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestCont
     (workspace, cx)
 }
 
-fn clipboard(cx: &mut VisualTestContext) -> Option<String> {
-    cx.read_from_clipboard().and_then(|item| item.text())
-}
-
 fn drag(from: Point<Pixels>, to: Point<Pixels>, cx: &mut VisualTestContext) {
     cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());

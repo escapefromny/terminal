@@ -5397,6 +5397,7 @@ dependencies = [
  "polling",
  "regex",
  "rustix",
+ "unicode-segmentation",
 ]
 
 [[package]]

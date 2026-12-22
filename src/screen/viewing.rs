@@ -109,6 +109,16 @@ impl<L: EventListener> Screen<L> {
         self.block_by_id(self.selected_block?)
     }
 
+    pub fn is_live(&self, id: BlockId) -> bool {
+        id == self.live_id
+    }
+
+    /// Selects a block, or lets go of any if this one is still in progress.
+    pub fn select_block(&mut self, id: BlockId) {
+        self.selected_block = (id != self.live_id).then_some(id);
+        self.selection = None;
+    }
+
     /// Selects a finished block, or nothing if it is already selected or still in progress.
     pub fn toggle_block(&mut self, id: BlockId) {
         let selectable = id != self.live_id && self.selected_block != Some(id);

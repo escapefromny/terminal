@@ -16,10 +16,10 @@ use crate::screen::{BLOCK_PADDING, BlockId};
 /// Where a block was last drawn.
 #[derive(Clone, Copy, Debug)]
 pub struct Placed {
-    id: BlockId,
-    top: f32,
-    height: f32,
-    first_row: usize,
+    pub id: BlockId,
+    pub top: f32,
+    pub height: f32,
+    pub first_row: usize,
     rows: usize,
 }
 
@@ -114,7 +114,17 @@ impl TerminalView {
             return;
         };
         let action = MouseAction::Press(event.button);
-        if self.report(action, hit.program, event.modifiers) || event.button != MouseButton::Left {
+        if self.report(action, hit.program, event.modifiers) {
+            return;
+        }
+        let control_click = cfg!(target_os = "macos") && event.modifiers.control;
+        if event.button == MouseButton::Right
+            || (event.button == MouseButton::Left && control_click)
+        {
+            self.menu_at(&hit, event.position, window, cx);
+            return;
+        }
+        if event.button != MouseButton::Left {
             return;
         }
 
@@ -136,7 +146,47 @@ impl TerminalView {
         cx.notify();
     }
 
+    /// Opens the menu for the block that was hit, picking it so it is clear which one that is.
+    fn menu_at(
+        &mut self,
+        hit: &Hit,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut screen = self.session.screen.lock();
+        if screen.is_full_screen() {
+            return;
+        }
+        let block = hit.block.unwrap_or(hit.spot.block);
+        // Selected text stays, since copying it is what the menu may be for.
+        if screen.selected().is_none() {
+            screen.select_block(block);
+        }
+        drop(screen);
+        // Otherwise the click's default handling gives the terminal the focus back.
+        window.prevent_default();
+        self.open_menu(block, position, window, cx);
+    }
+
+    /// The block under the mouse, wherever it has scrolled to since.
+    pub(super) fn hovered_block(&self) -> Option<BlockId> {
+        self.hit(self.mouse?, true)?.block
+    }
+
+    /// Keeps track of the mouse, including over what floats above the terminal.
+    pub fn track_mouse(&mut self, position: Option<Point<Pixels>>, cx: &mut Context<Self>) {
+        let bounds = self.layout.map(|layout| layout.bounds);
+        self.mouse = position.filter(|at| bounds.is_some_and(|bounds| bounds.contains(at)));
+        let hovered = self.hovered_block();
+        if self.hovered != hovered {
+            self.hovered = hovered;
+            cx.notify();
+        }
+    }
+
     pub fn mouse_move(&mut self, event: &MouseMoveEvent, hovered: bool, cx: &mut Context<Self>) {
+        self.track_mouse(Some(event.position), cx);
         if self.selecting {
             // Dragging past an edge pulls more into view.
             if let Some(layout) = self.layout {

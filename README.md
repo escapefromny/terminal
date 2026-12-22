@@ -22,12 +22,20 @@ terminal. Full-screen programs get the whole pane.
 | Cmd-Up, Cmd-Down | Ctrl-Shift-Up, Ctrl-Shift-Down | Step through blocks |
 | Cmd-C | Ctrl-Shift-C | Copy the selected text, or the block's command and output |
 | Cmd-Shift-C | Ctrl-Alt-C | Copy only its command |
-| Cmd-Option-C | Ctrl-Alt-O | Copy only its output |
+| Cmd-Option-Shift-C | Ctrl-Alt-O | Copy only its output |
+| Cmd-F | Ctrl-Shift-F | Find, in the selected block or else everywhere |
+| Option-Shift-F | Ctrl-Alt-F | Filter the selected block, or else the newest |
+| Cmd-K | Ctrl-Shift-K | Clear finished blocks |
+| Right-click | Right-click | Everything above, and copy the folder or git branch it ran in |
 | Escape | Escape | Let go |
 
 While you read a long output, its prompt and command stay pinned at the top. They act like the
 original: click to select the block, drag to select text. A command that is still running is pinned
 only once you scroll up, so nothing covers a program that draws its own screen.
+
+Filtering leaves a block's command and the lines that match, or don't, with any number of lines
+around them. Enter closes the bar and keeps the filter, Escape removes it. Copying takes only what
+is showing. The same buttons are at the end of the command of the block under the mouse.
 
 ## Ctrl-C
 
@@ -42,11 +50,12 @@ Off the Mac, Ctrl-V pastes too, except in full-screen programs, which get it the
 |---|---|
 | `pty_loop.rs` | The thread that owns a PTY |
 | `marks.rs`, `feed.rs` | Find the marks in a program's output, and take it to the screen |
-| `screen.rs`, `screen/` | Finished blocks, the emulator, scrolling and selections |
+| `screen.rs`, `screen/` | Finished blocks, the emulator, scrolling, selections, find and filter |
 | `session.rs`, `shell_integration.rs` | Start a shell and pass its events to the UI |
 | `frame.rs`, `frame/` | Turn what is in view into rectangles and text spans, testable without a window |
 | `element.rs`, `element/`, `glyphs.rs` | Paint a frame |
-| `view.rs`, `view/` | Keyboard, clipboard, mouse, Ctrl-C |
+| `view.rs`, `view/` | Keyboard, clipboard, mouse, Ctrl-C, block menu, find and filter bar |
+| `field.rs`, `field/` | A one-line text field, which gpui doesn't have |
 | `keys.rs`, `mouse.rs` | Input to escape sequences |
 | `workspace.rs`, `workspace/`, `tabs.rs` | The window: its tab bar and which tab shows |
 | `tab_drag.rs` | Sideways on a tab reorders it; any other drag in the bar moves the window |

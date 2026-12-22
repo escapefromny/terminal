@@ -37,10 +37,6 @@ fn select_world(cx: &mut VisualTestContext) {
     cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
 }
 
-fn clipboard(cx: &mut VisualTestContext) -> Option<String> {
-    cx.read_from_clipboard().and_then(|item| item.text())
-}
-
 /// Lets this much time pass on the test clock, and some for the shell to react.
 fn pass(time: Duration, cx: &mut VisualTestContext) {
     cx.executor().advance_clock(time);

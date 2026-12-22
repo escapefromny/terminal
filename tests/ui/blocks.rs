@@ -38,10 +38,6 @@ fn selected(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Option
     })
 }
 
-fn clipboard(cx: &mut VisualTestContext) -> Option<String> {
-    cx.read_from_clipboard().and_then(|item| item.text())
-}
-
 #[gpui::test]
 fn clicking_a_block_selects_it_to_copy(cx: &mut TestAppContext) {
     let (workspace, cx) = open_blocks(cx);
