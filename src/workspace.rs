@@ -11,7 +11,7 @@ use gpui::{
     Styled, Window, actions, div, prelude::*,
 };
 
-use crate::app::Quit;
+use crate::app::{Quit, open_window};
 use crate::palette::Palette;
 use crate::panes::{Axis, Divider, Side};
 use crate::session::SessionOptions;
@@ -39,6 +39,7 @@ use tab::{Tab, TabId};
 actions!(
     workspace,
     [
+        NewWindow,
         NewTab,
         CloseTab,
         CloseWindow,
@@ -230,6 +231,11 @@ impl Render for Workspace {
             .size_full()
             .flex()
             .flex_col()
+            .on_action(cx.listener(|workspace, _: &NewWindow, window, cx| {
+                let session = workspace.next_session(cx);
+                let from = window.bounds().origin;
+                open_window(session, workspace.button_source, Some(from), cx);
+            }))
             .on_action(cx.listener(|workspace, _: &NewTab, window, cx| {
                 workspace.open_tab(window, cx);
             }))

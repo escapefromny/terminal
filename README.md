@@ -44,6 +44,7 @@ there is space.
 
 | Mac | Elsewhere | |
 |---|---|---|
+| Cmd-N | Ctrl-Shift-N | New window, in the same folder |
 | Cmd-T | Ctrl-Shift-T | New tab |
 | Cmd-D | Ctrl-Shift-D | Split right |
 | Cmd-Shift-D | Ctrl-Shift-E | Split down |

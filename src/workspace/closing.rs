@@ -1,6 +1,6 @@
 //! Closing things, after asking if that would stop a command.
 
-use gpui::{Context, PromptButton, PromptLevel, Window};
+use gpui::{App, Context, PromptButton, PromptLevel, Window};
 
 use super::Workspace;
 use super::tab::TabId;
@@ -113,15 +113,31 @@ impl Workspace {
     }
 
     /// The commands that closing something would stop.
-    fn running_in(&self, target: Target, cx: &Context<Self>) -> Vec<String> {
+    fn running_in(&self, target: Target, cx: &App) -> Vec<String> {
         let tabs = self.tabs.iter().filter(|tab| match target {
             Target::Pane(id, _) | Target::Tab(id) => tab.id == id,
             Target::Window | Target::App => true,
         });
-        tabs.flat_map(|tab| tab.views())
+        let mut running: Vec<_> = tabs
+            .flat_map(|tab| tab.views())
             .filter(|(id, _)| !matches!(target, Target::Pane(_, pane) if pane != *id))
             .filter_map(|(_, view)| view.read(cx).running_command())
-            .collect()
+            .collect();
+        if target == Target::App {
+            let windows = cx.windows().into_iter();
+            for other in windows.filter_map(|window| window.downcast::<Self>()) {
+                // This window is in use, so it can't be read here, and is counted already.
+                if let Ok(other) = other.read(cx) {
+                    running.extend(other.running_in(Target::Window, cx));
+                }
+            }
+        }
+        running
+    }
+
+    /// Quits, first asking if a command is running in any window.
+    pub fn ask_to_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.ask_to_close(Target::App, window, cx);
     }
 
     fn close(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {

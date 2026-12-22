@@ -7,6 +7,7 @@ mod closing;
 mod control_c;
 mod menu;
 mod new_tab;
+mod new_window;
 mod panes;
 mod pinned;
 mod settings;

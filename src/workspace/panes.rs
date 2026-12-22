@@ -10,6 +10,7 @@ use super::dividers::divider_listener;
 use super::tab::{Contents, Pane, Tab, TabId, Terminals};
 use crate::element::{cell_size, grid_in};
 use crate::panes::{Axis, PaneId, Side};
+use crate::session::SessionOptions;
 use crate::settings;
 use crate::settings_view::SettingsView;
 use crate::title_bar;
@@ -32,8 +33,17 @@ impl Workspace {
         self.last_id
     }
 
-    /// Starts a terminal at the size it will be shown, so its shell never redraws a prompt. It
-    /// starts in the folder of the one that is showing.
+    /// What to start next, in the folder of the terminal that is showing.
+    pub(super) fn next_session(&self, cx: &Context<Self>) -> SessionOptions {
+        let mut options = self.options.clone();
+        let folder = self.active_view().and_then(|view| view.read(cx).folder());
+        if folder.is_some() {
+            options.working_directory = folder;
+        }
+        options
+    }
+
+    /// Starts a terminal at the size it will be shown, so its shell never redraws a prompt.
     fn start_pane(
         &mut self,
         id: PaneId,
@@ -42,11 +52,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<Pane> {
         let grid = grid_in(bounds.size, cell_size(cx));
-        let mut options = self.options.clone();
-        let folder = self.active_view().and_then(|view| view.read(cx).folder());
-        if let Some(folder) = folder {
-            options.working_directory = Some(folder);
-        }
+        let options = self.next_session(cx);
         let started = match TerminalView::start(options, grid, self.palette.clone()) {
             Ok(started) => started,
             Err(err) => {

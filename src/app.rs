@@ -1,40 +1,32 @@
 //! Application setup: key bindings, menus and the window.
 
-use gpui::{
-    App, Bounds, KeyBinding, Menu, MenuItem, OsAction, Pixels, Size, TitlebarOptions, WindowBounds,
-    WindowDecorations, WindowOptions, actions, prelude::*, px, size,
-};
+use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, actions};
 
-use crate::element::{cell_size, view_size};
 use crate::prompt;
 use crate::session::SessionOptions;
 use crate::settings::{self, Settings};
-use crate::title_bar::{self, ButtonSource};
+use crate::title_bar::ButtonSource;
 use crate::view::{
     ClearBlocks, Copy, CopyCommand, CopyOutput, FilterBlock, Find, Paste, ScrollPageDown,
     ScrollPageUp, ScrollToBottom, ScrollToTop, SelectNewerBlock, SelectOlderBlock,
 };
-use crate::window_frame::WindowFrame;
 use crate::workspace::{
     ClosePane, CloseTab, CloseWindow, FocusPaneAbove, FocusPaneBelow, FocusPaneLeft,
-    FocusPaneRight, NewTab, NextTab, OpenSettings, PreviousTab, SelectLastTab, SelectTab,
-    SplitDown, SplitRight, Workspace,
+    FocusPaneRight, NewTab, NewWindow, NextTab, OpenSettings, PreviousTab, SelectLastTab,
+    SelectTab, SplitDown, SplitRight, Workspace,
 };
+
+mod window;
+
+use window::APP_NAME;
+pub(crate) use window::open_window;
+pub use window::{APP_ID, window_size};
 
 actions!(app, [Quit, LargerText, SmallerText, UsualTextSize]);
 
-const APP_NAME: &str = "Terminal";
-/// Desktops group windows by this, and cabbie will match it to treat us as a terminal.
-pub const APP_ID: &str = "org.escapefromny.Terminal";
-
-const MIN_SIZE: Size<Pixels> = Size {
-    width: px(320.0),
-    height: px(200.0),
-};
-
 pub fn run() {
     gpui_platform::application().run(|cx: &mut App| {
-        cx.on_action(|_: &Quit, cx| cx.quit());
+        handle_without_window(cx);
         if let Some(path) = settings::default_path() {
             settings::install(path, cx);
         }
@@ -51,9 +43,35 @@ pub fn run() {
         }
         bind_keys(cx);
         set_menus(cx);
-        open_window(cx);
+        open_window(first_session(), ButtonSource::NATIVE, None, cx);
         cx.activate(true);
     });
+}
+
+/// Handles what can be asked for while no window has the keyboard, as from the Mac's dock.
+pub fn handle_without_window(cx: &mut App) {
+    cx.on_action(|_: &NewWindow, cx| {
+        open_window(first_session(), ButtonSource::NATIVE, None, cx);
+    });
+    cx.on_action(|_: &Quit, cx| {
+        let mut windows = cx.windows().into_iter();
+        let window = windows.find_map(|window| window.downcast::<Workspace>());
+        let asked = window.map(|window| {
+            window.update(cx, |workspace, window, cx| {
+                workspace.ask_to_quit(window, cx);
+            })
+        });
+        if !matches!(asked, Some(Ok(()))) {
+            cx.quit();
+        }
+    });
+}
+
+fn first_session() -> SessionOptions {
+    SessionOptions {
+        working_directory: std::env::home_dir(),
+        ..SessionOptions::default()
+    }
 }
 
 /// Changes the size of terminal text from anywhere in the app.
@@ -69,57 +87,6 @@ pub fn handle_text_size(cx: &mut App) {
     });
 }
 
-/// How large to open a window, not counting any shadow.
-pub fn window_size(cx: &App) -> Size<Pixels> {
-    let settings = settings::current(cx);
-    if !settings.custom_size {
-        return size(px(960.0), px(620.0));
-    }
-    let view = view_size(settings.columns, settings.rows, cell_size(cx));
-    let wanted = size(view.width, view.height + title_bar::HEIGHT);
-    let least = MIN_SIZE.max(&wanted);
-    match cx.primary_display() {
-        Some(display) => least.min(&display.bounds().size),
-        None => least,
-    }
-}
-
-fn open_window(cx: &mut App) {
-    let surface = WindowFrame::surface_for(window_size(cx));
-    let bounds = Bounds::centered(None, surface, cx);
-    let opening = cx.open_window(
-        WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            titlebar: Some(TitlebarOptions {
-                title: Some(APP_NAME.into()),
-                appears_transparent: true,
-                traffic_light_position: Some(title_bar::system_button_position()),
-            }),
-            // The tab bar is the title bar, and moves the window itself.
-            app_owns_titlebar_drag: true,
-            window_decorations: Some(WindowDecorations::Client),
-            window_background: settings::current(cx).appearance(),
-            app_id: Some(APP_ID.into()),
-            window_min_size: Some(MIN_SIZE),
-            ..WindowOptions::default()
-        },
-        |window, cx| {
-            let options = SessionOptions {
-                working_directory: std::env::home_dir(),
-                ..SessionOptions::default()
-            };
-            cx.new(|cx| Workspace::new(options, ButtonSource::NATIVE, window, cx))
-        },
-    );
-    cx.spawn(async move |cx| {
-        if let Err(err) = opening.await {
-            log::error!("could not open a window: {err:#}");
-            cx.update(|cx| cx.quit());
-        }
-    })
-    .detach();
-}
-
 /// Off the Mac, Ctrl alone belongs to the shell, so shortcuts add Shift as other terminals do.
 pub fn bind_keys(cx: &mut App) {
     let mac = cfg!(target_os = "macos");
@@ -128,6 +95,7 @@ pub fn bind_keys(cx: &mut App) {
 
     cx.bind_keys([
         KeyBinding::new(keys("cmd-q", "ctrl-shift-q"), Quit, None),
+        KeyBinding::new(keys("cmd-n", "ctrl-shift-n"), NewWindow, None),
         KeyBinding::new(keys("cmd-t", "ctrl-shift-t"), NewTab, None),
         KeyBinding::new(keys("cmd-w", "ctrl-shift-w"), CloseTab, None),
         KeyBinding::new(keys("cmd-shift-w", "ctrl-alt-w"), CloseWindow, None),
@@ -188,6 +156,7 @@ pub fn bind_keys(cx: &mut App) {
 }
 
 fn set_menus(cx: &mut App) {
+    cx.set_dock_menu(vec![MenuItem::action("New Window", NewWindow)]);
     cx.set_menus([
         Menu::new(APP_NAME).items([
             MenuItem::action("Settings…", OpenSettings),
@@ -195,6 +164,7 @@ fn set_menus(cx: &mut App) {
             MenuItem::action(format!("Quit {APP_NAME}"), Quit),
         ]),
         Menu::new("Shell").items([
+            MenuItem::action("New Window", NewWindow),
             MenuItem::action("New Tab", NewTab),
             MenuItem::action("Split Right", SplitRight),
             MenuItem::action("Split Down", SplitDown),
