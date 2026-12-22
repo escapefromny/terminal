@@ -1,5 +1,6 @@
 //! The window driven as a user would, with real shells behind it.
 
+mod blocks;
 mod tab_bar;
 mod tab_strip;
 mod terminal_view;
@@ -11,6 +12,7 @@ use gpui::{
     VisualTestContext, point, px,
 };
 use terminal::app::bind_keys;
+use terminal::screen::rows;
 use terminal::session::SessionOptions;
 use terminal::title_bar::{ButtonSource, MIN_GRAB_WIDTH};
 use terminal::view::TerminalView;
@@ -36,6 +38,7 @@ fn open_with<'a>(
     let options = SessionOptions {
         command: Some(("/bin/sh".into(), vec!["-c".into(), script.into()])),
         working_directory: Some("/".into()),
+        ..SessionOptions::default()
     };
     let (workspace, cx) =
         cx.add_window_view(|window, cx| Workspace::new(options, buttons, window, cx));
@@ -49,14 +52,9 @@ fn active(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Entity<T
 
 fn screen(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
     active(workspace, cx).read_with(cx, |view, _| {
-        use alacritty_terminal::grid::Dimensions;
-        use alacritty_terminal::index::{Column, Line, Point};
-        let term = view.session().term.lock();
-        let end = Point::new(
-            Line(term.screen_lines() as i32 - 1),
-            Column(term.columns() - 1),
-        );
-        term.bounds_to_string(Point::new(Line(0), Column(0)), end)
+        let screen = view.session().screen.lock();
+        let block = screen.block(screen.count() - 1);
+        rows::text(block.grid, (0, 0), (block.rows - 1, usize::MAX))
     })
 }
 

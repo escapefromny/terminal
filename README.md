@@ -1,20 +1,41 @@
 # terminal
 
-A terminal built on [gpui](https://gpui.rs) and `alacritty_terminal`. The name is a placeholder.
+A terminal built on [gpui](https://gpui.rs) and `alacritty_terminal`, with a block for each
+command. The name is a placeholder.
 
     cargo run --release          # run it
     scripts/bundle-macos.sh      # build target/bundle/TerminalDev.app
     cargo test                   # includes real shells on real PTYs
 
+## Blocks
+
+zsh says where each prompt and command begins and ends with OSC 133 marks, which `shell/zshenv`
+adds without touching your own startup files. The emulator only ever holds the block in progress.
+At each new prompt its grid is lifted out whole and becomes a finished block.
+
+Without marks (over ssh, or in another shell) everything is one long block, which is an ordinary
+terminal. Full-screen programs get the whole pane.
+
+| Mac | Elsewhere | |
+|---|---|---|
+| Click | Click | Select a block |
+| Cmd-Up, Cmd-Down | Ctrl-Shift-Up, Ctrl-Shift-Down | Step through blocks |
+| Cmd-C | Ctrl-Shift-C | Copy the selected text, or the block's command and output |
+| Cmd-Shift-C | Ctrl-Alt-C | Copy only its command |
+| Cmd-Option-C | Ctrl-Alt-O | Copy only its output |
+| Escape | Escape | Let go |
+
 ## Layout
 
 | File | Job |
 |---|---|
-| `pty_loop.rs` | The thread that owns a PTY. Ours, not alacritty's, so command blocks can watch the byte stream |
-| `session.rs` | One shell: emulator, PTY thread, and events for the UI |
-| `frame.rs` | Turns the grid into rectangles and text spans, testable without a window |
-| `element.rs`, `glyphs.rs` | Paint a frame |
-| `view.rs`, `view/pointer.rs` | Keyboard, clipboard, selection, scrolling, mouse |
+| `pty_loop.rs` | The thread that owns a PTY |
+| `marks.rs`, `feed.rs` | Find the marks in a program's output, and take it to the screen |
+| `screen.rs`, `screen/` | Finished blocks, the emulator, scrolling and selections |
+| `session.rs`, `shell_integration.rs` | Start a shell and pass its events to the UI |
+| `frame.rs`, `frame/` | Turn what is in view into rectangles and text spans, testable without a window |
+| `element.rs`, `element/`, `glyphs.rs` | Paint a frame |
+| `view.rs`, `view/pointer.rs` | Keyboard, clipboard, mouse |
 | `keys.rs`, `mouse.rs` | Input to escape sequences |
 | `workspace.rs`, `workspace/`, `tabs.rs` | The window: its tab bar and which tab shows |
 | `tab_drag.rs` | Sideways on a tab reorders it; any other drag in the bar moves the window |

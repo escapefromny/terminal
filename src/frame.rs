@@ -1,15 +1,24 @@
-//! Reduces the emulator's grid to the few rectangles and pieces of text needed to draw it.
+//! Reduces what is in view to the few rectangles and pieces of text needed to draw it.
 //!
 //! This is separate from painting so the terminal is locked only briefly, and so what ends up on
 //! screen can be tested without a window.
 
+use std::ops::Range;
+
 use alacritty_terminal::event::EventListener;
 use alacritty_terminal::grid::Dimensions;
-use alacritty_terminal::term::Term;
+use alacritty_terminal::index::Column;
 use alacritty_terminal::term::cell::{Cell, Flags};
-use alacritty_terminal::vte::ansi::CursorShape;
+use alacritty_terminal::term::color::Colors;
+use alacritty_terminal::vte::ansi::{Color, CursorShape, NamedColor};
 
 use crate::palette::{Palette, Rgb};
+use crate::screen::selection::Selected;
+use crate::screen::{BLOCK_PADDING, Block, BlockId, Screen, rows};
+
+mod builder;
+
+use builder::Builder;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Underline {
@@ -33,7 +42,7 @@ impl TextStyle {
     }
 }
 
-/// Text to draw starting at a cell. ASCII is grouped; anything else gets a span per character, so
+/// Text to draw starting at a cell. Lines count from the top of the block. ASCII is grouped; anything else gets a span per character, so
 /// a glyph from a fallback font can never push its neighbors off the grid.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Span {
@@ -61,196 +70,187 @@ pub struct Cursor {
     pub color: Rgb,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Frame {
-    pub background: Rgb,
+/// The part of a block that is in view.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BlockFrame {
+    pub id: BlockId,
+    /// From the top of the view, and negative if the block starts above it.
+    pub top: f32,
+    pub height: f32,
+    pub rows: usize,
     pub fills: Vec<Fill>,
     pub spans: Vec<Span>,
     pub cursor: Option<Cursor>,
+    pub failed: bool,
+    pub selected: bool,
+    /// Whether to separate it from a block above.
+    pub divided: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Frame {
+    pub background: Rgb,
+    pub blocks: Vec<BlockFrame>,
+}
+
+/// How to show a screen.
+#[derive(Clone, Copy, Debug)]
+pub struct Viewing<'a> {
+    pub palette: &'a Palette,
+    /// An unfocused terminal gets a hollow cursor.
+    pub focused: bool,
+    pub height: f32,
+    pub row_height: f32,
 }
 
 impl Frame {
-    /// Captures what `term` shows now. An unfocused terminal gets a hollow cursor.
-    pub fn capture<L: EventListener>(term: &Term<L>, palette: &Palette, focused: bool) -> Self {
-        let content = term.renderable_content();
-        let lines = term.screen_lines() as i32;
-        let offset = content.display_offset as i32;
-        let resolve = |color| palette.resolve(color, content.colors);
-        let background = resolve(alacritty_terminal::vte::ansi::Color::Named(
-            alacritty_terminal::vte::ansi::NamedColor::Background,
-        ));
+    pub fn capture<L: EventListener>(screen: &mut Screen<L>, viewing: Viewing) -> Self {
+        screen.set_view(viewing.height, viewing.row_height);
+        let selected = screen.selected();
+        let selected_block = screen.selected_block().map(|block| block.id);
+        let (first, mut top) = if screen.is_full_screen() {
+            // A full-screen program gets the whole view to itself.
+            (screen.count() - 1, 0.0)
+        } else {
+            let position = screen.top();
+            (position.index, -position.offset)
+        };
 
-        let cursor_line = content.cursor.point.line.0 + offset;
-        let cursor_visible =
-            content.cursor.shape != CursorShape::Hidden && (0..lines).contains(&cursor_line);
-        let cursor = cursor_visible.then(|| {
-            let wide = term.grid()[content.cursor.point]
-                .flags
-                .contains(Flags::WIDE_CHAR);
-            Cursor {
-                line: cursor_line as usize,
-                column: content.cursor.point.column.0,
-                columns: if wide { 2 } else { 1 },
-                shape: if focused {
-                    content.cursor.shape
-                } else {
-                    CursorShape::HollowBlock
-                },
-                color: resolve(alacritty_terminal::vte::ansi::Color::Named(
-                    alacritty_terminal::vte::ansi::NamedColor::Cursor,
-                )),
+        let mut blocks = Vec::new();
+        for index in first..screen.count() {
+            if top >= viewing.height {
+                break;
             }
-        });
-        let block_cursor = cursor.filter(|cursor| cursor.shape == CursorShape::Block);
+            let height = screen.height(index);
+            let is_live = index + 1 == screen.count();
+            let cursor = is_live.then(|| cursor(screen, viewing)).flatten();
+            let block = screen.block(index);
+            let row_at = |y: f32| ((y - top - BLOCK_PADDING) / viewing.row_height).max(0.0);
+            let visible =
+                row_at(0.0) as usize..(row_at(viewing.height).ceil() as usize).min(block.rows);
 
+            let capture = Capture {
+                palette: viewing.palette,
+                overrides: screen.term.colors(),
+                selected,
+                cursor,
+            };
+            let (fills, spans) = capture.block(block, visible);
+            blocks.push(BlockFrame {
+                id: block.id,
+                top,
+                height,
+                rows: block.rows,
+                fills,
+                spans,
+                cursor,
+                failed: block.info.failed(),
+                selected: selected_block == Some(block.id),
+                divided: index > 0 && !screen.is_full_screen(),
+            });
+            top += height;
+        }
+
+        let background = Color::Named(NamedColor::Background);
+        Self {
+            background: viewing.palette.resolve(background, screen.term.colors()),
+            blocks,
+        }
+    }
+}
+
+fn cursor<L: EventListener>(screen: &Screen<L>, viewing: Viewing) -> Option<Cursor> {
+    let content = screen.term.renderable_content();
+    if content.cursor.shape == CursorShape::Hidden {
+        return None;
+    }
+    let grid = screen.term.grid();
+    let point = content.cursor.point;
+    let wide = grid[point].flags.contains(Flags::WIDE_CHAR);
+    Some(Cursor {
+        line: grid.history_size() + point.line.0 as usize,
+        column: point.column.0,
+        columns: if wide { 2 } else { 1 },
+        shape: if viewing.focused {
+            content.cursor.shape
+        } else {
+            CursorShape::HollowBlock
+        },
+        color: viewing
+            .palette
+            .resolve(Color::Named(NamedColor::Cursor), content.colors),
+    })
+}
+
+struct Capture<'a> {
+    palette: &'a Palette,
+    /// Colors the program has redefined.
+    overrides: &'a Colors,
+    selected: Option<Selected>,
+    cursor: Option<Cursor>,
+}
+
+impl Capture<'_> {
+    fn block(&self, block: Block, visible: Range<usize>) -> (Vec<Fill>, Vec<Span>) {
+        let columns = block.grid.columns();
+        let background = self.resolve(Color::Named(NamedColor::Background));
         let mut builder = Builder::new(background);
-        for cell in content.display_iter {
-            let line = (cell.point.line.0 + offset) as usize;
-            let column = cell.point.column.0;
+        for line in visible {
+            let row = rows::row(block.grid, line);
+            let selected = self
+                .selected
+                .map_or(0..0, |selected| selected.columns(block.id, line, columns));
+            let cursor = self
+                .cursor
+                .filter(|cursor| cursor.line == line && cursor.shape == CursorShape::Block)
+                .map_or(0..0, |cursor| cursor.column..cursor.column + cursor.columns);
 
-            let mut fg = resolve(cell.fg);
-            let mut bg = resolve(cell.bg);
-            if cell.flags.contains(Flags::DIM) {
-                fg = fg.dimmed();
+            for column in 0..columns {
+                let cell = &row[Column(column)];
+                let (mut style, mut fill) = self.style(cell);
+                if selected.contains(&column) {
+                    fill = self.palette.selection;
+                }
+                if cursor.contains(&column) {
+                    style.color = background;
+                }
+                builder.fill(line, column, fill);
+                builder.text(line, column, cell, style);
             }
-            if cell.flags.contains(Flags::INVERSE) {
-                std::mem::swap(&mut fg, &mut bg);
-            }
-            if content
-                .selection
-                .is_some_and(|selection| selection.contains(cell.point))
-            {
-                bg = palette.selection;
-            }
-            if block_cursor.is_some_and(|cursor| {
-                cursor.line == line
-                    && (cursor.column..cursor.column + cursor.columns).contains(&column)
-            }) {
-                fg = background;
-            }
-
-            let underline = if cell.flags.contains(Flags::UNDERCURL) {
-                Some(Underline::Curly)
-            } else if cell.flags.intersects(Flags::ALL_UNDERLINES) {
-                Some(Underline::Straight)
-            } else {
-                None
-            };
-            let style = TextStyle {
-                color: fg,
-                bold: cell.flags.contains(Flags::BOLD),
-                italic: cell.flags.contains(Flags::ITALIC),
-                underline: underline.map(|kind| (kind, cell.underline_color().map_or(fg, resolve))),
-                strikeout: cell.flags.contains(Flags::STRIKEOUT),
-            };
-            builder.fill(line, column, bg);
-            builder.text(line, column, cell.cell, style);
         }
-
-        let (fills, spans) = builder.finish();
-        Self {
-            background,
-            fills,
-            spans,
-            cursor,
-        }
-    }
-}
-
-struct Builder {
-    background: Rgb,
-    fills: Vec<Fill>,
-    spans: Vec<Span>,
-    /// The ASCII span being extended. ASCII means its length in bytes is its width in cells.
-    open: Option<Span>,
-}
-
-impl Builder {
-    fn new(background: Rgb) -> Self {
-        Self {
-            background,
-            fills: Vec::new(),
-            spans: Vec::new(),
-            open: None,
-        }
+        builder.finish()
     }
 
-    fn fill(&mut self, line: usize, column: usize, color: Rgb) {
-        if color == self.background {
-            return;
-        }
-        if let Some(last) = self.fills.last_mut()
-            && last.line == line
-            && last.column + last.columns == column
-            && last.color == color
-        {
-            last.columns += 1;
-            return;
-        }
-        self.fills.push(Fill {
-            line,
-            column,
-            columns: 1,
-            color,
-        });
+    fn resolve(&self, color: Color) -> Rgb {
+        self.palette.resolve(color, self.overrides)
     }
 
-    fn text(&mut self, line: usize, column: usize, cell: &Cell, style: TextStyle) {
-        if cell
-            .flags
-            .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
-        {
-            return;
+    fn style(&self, cell: &Cell) -> (TextStyle, Rgb) {
+        let (mut fg, mut bg) = (self.resolve(cell.fg), self.resolve(cell.bg));
+        if cell.flags.contains(Flags::DIM) {
+            fg = fg.dimmed();
         }
-        // The grid stores a literal tab in the first cell a tab covers.
-        let hidden = cell.flags.contains(Flags::HIDDEN) || cell.c.is_control();
-        let character = if hidden { ' ' } else { cell.c };
-        let combining = cell.zerowidth().filter(|_| !hidden);
-
-        if character.is_ascii() && combining.is_none() {
-            if let Some(open) = &mut self.open
-                && open.line == line
-                && open.column + open.text.len() == column
-                && open.style == style
-            {
-                open.text.push(character);
-                return;
-            }
-            self.flush();
-            if character != ' ' || style.marks_blanks() {
-                self.open = Some(Span {
-                    line,
-                    column,
-                    text: character.into(),
-                    style,
-                });
-            }
-            return;
+        if cell.flags.contains(Flags::INVERSE) {
+            std::mem::swap(&mut fg, &mut bg);
         }
-
-        self.flush();
-        let mut text = String::from(character);
-        text.extend(combining.into_iter().flatten());
-        self.spans.push(Span {
-            line,
-            column,
-            text,
-            style,
-        });
-    }
-
-    fn flush(&mut self) {
-        if let Some(mut span) = self.open.take() {
-            if !span.style.marks_blanks() {
-                span.text.truncate(span.text.trim_end().len());
-            }
-            self.spans.push(span);
-        }
-    }
-
-    fn finish(mut self) -> (Vec<Fill>, Vec<Span>) {
-        self.flush();
-        (self.fills, self.spans)
+        let underline = if cell.flags.contains(Flags::UNDERCURL) {
+            Some(Underline::Curly)
+        } else if cell.flags.intersects(Flags::ALL_UNDERLINES) {
+            Some(Underline::Straight)
+        } else {
+            None
+        };
+        let style = TextStyle {
+            color: fg,
+            bold: cell.flags.contains(Flags::BOLD),
+            italic: cell.flags.contains(Flags::ITALIC),
+            underline: underline.map(|kind| {
+                let color = cell.underline_color();
+                (kind, color.map_or(fg, |color| self.resolve(color)))
+            }),
+            strikeout: cell.flags.contains(Flags::STRIKEOUT),
+        };
+        (style, bg)
     }
 }
 

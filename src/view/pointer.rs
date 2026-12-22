@@ -1,43 +1,90 @@
 //! Selecting, scrolling and mouse reports.
 
-use alacritty_terminal::grid::{Dimensions, Scroll};
-use alacritty_terminal::index::{Column, Point as GridPoint, Side};
-use alacritty_terminal::selection::{Selection, SelectionType};
-use alacritty_terminal::term::{TermMode, viewport_to_point};
+use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::term::TermMode;
 use gpui::{
     Context, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
-    ScrollEvent, Window,
+    ScrollEvent, Window, px,
 };
 
-use super::TerminalView;
+use super::{PADDING, TerminalView};
+use crate::frame::BlockFrame;
 use crate::mouse::{self, MouseAction};
+use crate::screen::selection::{Spot, Unit};
+use crate::screen::{BLOCK_PADDING, BlockId};
+
+/// Where a block was last drawn.
+#[derive(Clone, Copy, Debug)]
+pub struct Placed {
+    id: BlockId,
+    top: f32,
+    height: f32,
+    rows: usize,
+}
+
+impl From<&BlockFrame> for Placed {
+    fn from(block: &BlockFrame) -> Self {
+        Self {
+            id: block.id,
+            top: block.top,
+            height: block.height,
+            rows: block.rows,
+        }
+    }
+}
+
+/// What is at a position.
+struct Hit {
+    /// The nearest cell with something in it.
+    spot: Spot,
+    /// The block the position is really inside.
+    block: Option<BlockId>,
+    /// The nearest cell of the running program's own screen, by line and column, or `None` over
+    /// what has scrolled out of it.
+    program: Option<(usize, usize)>,
+}
 
 impl TerminalView {
-    /// The visible cell nearest a position, and which half of it.
-    fn cell_at(&self, position: Point<Pixels>) -> Option<(GridPoint<usize>, Side)> {
+    fn hit(&self, position: Point<Pixels>) -> Option<Hit> {
         let layout = self.layout?;
-        let size = self.session.size();
-        let x = (position.x - layout.origin.x) / layout.cell.width;
-        let y = (position.y - layout.origin.y) / layout.cell.height;
-        let column = x.max(0.0) as usize;
-        let side = if column >= size.columns || (x > 0.0 && x.fract() >= 0.5) {
-            Side::Right
-        } else {
-            Side::Left
+        let columns = self.session.size().columns;
+        let x = (position.x - layout.bounds.left() - PADDING) / layout.cell.width;
+        let y = f32::from(position.y - layout.bounds.top());
+        let row_height = f32::from(layout.cell.height);
+        let column = (x.max(0.0) as usize).min(columns - 1);
+
+        let live = self.placed.last()?;
+        let placed = self.placed.iter().find(|it| y < it.top + it.height);
+        let nearest = placed.unwrap_or(live);
+        let row_in = |block: &Placed| ((y - block.top - BLOCK_PADDING) / row_height).floor();
+        let spot = Spot {
+            block: nearest.id,
+            row: (row_in(nearest).max(0.0) as usize).min(nearest.rows.saturating_sub(1)),
+            column,
+            right_half: x >= columns as f32 || (x > 0.0 && x.fract() >= 0.5),
         };
-        let cell = GridPoint::new(
-            (y.max(0.0) as usize).min(size.lines - 1),
-            Column(column.min(size.columns - 1)),
-        );
-        Some((cell, side))
+
+        let screen = self.session.screen.lock();
+        let grid = screen.term.grid();
+        let is_live = screen
+            .block_by_id(live.id)
+            .is_some_and(|block| std::ptr::eq(block.grid, grid));
+        let line = row_in(live) as i64 - grid.history_size() as i64;
+        let program =
+            (is_live && line >= 0).then(|| ((line as usize).min(grid.screen_lines() - 1), column));
+        Some(Hit {
+            spot,
+            block: placed.filter(|it| y >= it.top).map(|it| it.id),
+            program,
+        })
     }
 
     /// Reports a mouse action if the program wants it. Holding shift keeps the mouse for us.
-    fn report(&self, action: MouseAction, cell: GridPoint<usize>, mods: Modifiers) -> bool {
-        if mods.shift {
+    fn report(&self, action: MouseAction, cell: Option<(usize, usize)>, mods: Modifiers) -> bool {
+        let Some((line, column)) = cell.filter(|_| !mods.shift) else {
             return false;
-        }
-        let report = mouse::encode(action, cell.column.0, cell.line, mods, self.mode());
+        };
+        let report = mouse::encode(action, column, line, mods, self.mode());
         let reported = report.is_some();
         if let Some(report) = report {
             self.session.write(report);
@@ -52,105 +99,113 @@ impl TerminalView {
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.focus_handle, cx);
-        let Some((cell, side)) = self.cell_at(event.position) else {
+        let Some(hit) = self.hit(event.position) else {
             return;
         };
         let action = MouseAction::Press(event.button);
-        if self.report(action, cell, event.modifiers) || event.button != MouseButton::Left {
+        if self.report(action, hit.program, event.modifiers) || event.button != MouseButton::Left {
             return;
         }
 
-        let mut term = self.session.term.lock();
-        let point = viewport_to_point(term.grid().display_offset(), cell);
-        match &mut term.selection {
-            Some(selection) if event.modifiers.shift => selection.update(point, side),
-            selection => {
-                let kind = match event.click_count {
-                    0 | 1 => SelectionType::Simple,
-                    2 => SelectionType::Semantic,
-                    _ => SelectionType::Lines,
-                };
-                *selection = Some(Selection::new(kind, point, side));
-            }
+        let mut screen = self.session.screen.lock();
+        if event.modifiers.shift && screen.selected().is_some() {
+            screen.extend_selection(hit.spot);
+        } else {
+            self.click_block = screen.selected_block().map(|block| block.id);
+            let unit = match event.click_count {
+                0 | 1 => Unit::Character,
+                2 => Unit::Word,
+                _ => Unit::Line,
+            };
+            screen.select(unit, hit.spot);
         }
-        drop(term);
+        drop(screen);
         self.selecting = true;
         cx.notify();
     }
 
     pub fn mouse_move(&mut self, event: &MouseMoveEvent, hovered: bool, cx: &mut Context<Self>) {
-        let Some((cell, side)) = self.cell_at(event.position) else {
-            return;
-        };
         if self.selecting {
-            let mut term = self.session.term.lock();
-            // Dragging past an edge pulls more lines into view.
+            // Dragging past an edge pulls more into view.
             if let Some(layout) = self.layout {
-                let bottom = layout.origin.y + layout.cell.height * term.screen_lines() as f32;
-                if event.position.y < layout.origin.y {
-                    term.scroll_display(Scroll::Delta(1));
-                } else if event.position.y > bottom {
-                    term.scroll_display(Scroll::Delta(-1));
+                let row = f32::from(layout.cell.height);
+                let mut screen = self.session.screen.lock();
+                if event.position.y < layout.bounds.top() {
+                    screen.scroll_by(-row);
+                } else if event.position.y > layout.bounds.bottom() {
+                    screen.scroll_by(row);
                 }
             }
-            let point = viewport_to_point(term.grid().display_offset(), cell);
-            if let Some(selection) = &mut term.selection {
-                selection.update(point, side);
+            if let Some(hit) = self.hit(event.position) {
+                self.session.screen.lock().extend_selection(hit.spot);
             }
-            drop(term);
             cx.notify();
-        } else if hovered && self.reported_cell != Some(cell) {
-            self.reported_cell = Some(cell);
-            self.report(
-                MouseAction::Move(event.pressed_button),
-                cell,
-                event.modifiers,
-            );
+        } else if hovered
+            && let Some(hit) = self.hit(event.position)
+            && self.reported_cell != hit.program
+        {
+            self.reported_cell = hit.program;
+            let action = MouseAction::Move(event.pressed_button);
+            self.report(action, hit.program, event.modifiers);
         }
     }
 
     pub fn mouse_up(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
-        if self.selecting {
-            if event.button == MouseButton::Left {
-                self.selecting = false;
-                let mut term = self.session.term.lock();
-                if term.selection.as_ref().is_some_and(Selection::is_empty) {
-                    term.selection = None;
-                }
-                drop(term);
-                cx.notify();
-            }
-        } else if let Some((cell, _)) = self.cell_at(event.position) {
-            self.report(MouseAction::Release(event.button), cell, event.modifiers);
+        let hit = self.hit(event.position);
+        if !self.selecting {
+            let program = hit.and_then(|hit| hit.program);
+            self.report(MouseAction::Release(event.button), program, event.modifiers);
+            return;
         }
+        if event.button != MouseButton::Left {
+            return;
+        }
+        self.selecting = false;
+        let previous = self.click_block.take();
+        let mut screen = self.session.screen.lock();
+        if screen.selected().is_none() {
+            // A click that selected no text picks the block instead, or lets go of it.
+            screen.deselect();
+            if let Some(id) = hit
+                .and_then(|hit| hit.block)
+                .filter(|&id| previous != Some(id))
+            {
+                screen.toggle_block(id);
+            }
+        }
+        drop(screen);
+        cx.notify();
     }
 
     pub fn scroll(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
-        let (Some(layout), Some((cell, _))) = (self.layout, self.cell_at(event.position)) else {
+        let (Some(layout), Some(hit)) = (self.layout, self.hit(event.position)) else {
             return;
         };
-        let delta = event.delta.pixel_delta(layout.cell.height).y / layout.cell.height;
-        let total = self.scroll_remainder + delta;
-        let lines = total.trunc();
-        self.scroll_remainder = total - lines;
-        let lines = lines as i32;
-        if lines == 0 {
+        let distance = event.delta.pixel_delta(layout.cell.height).y;
+        let mode = self.mode();
+        let reports = mode.intersects(TermMode::MOUSE_MODE) && hit.program.is_some();
+        let pages = mode.contains(TermMode::ALT_SCREEN | TermMode::ALTERNATE_SCROLL);
+        if event.modifiers.shift || !(reports || pages) {
+            if distance != px(0.0) {
+                self.with_screen(|screen| screen.scroll_by(-f32::from(distance)), cx);
+            }
             return;
         }
 
-        let (up, mode) = (lines > 0, self.mode());
-        let action = if up {
-            MouseAction::WheelUp
-        } else {
-            MouseAction::WheelDown
-        };
-        if self.report(action, cell, event.modifiers) {
-            for _ in 1..lines.abs() {
-                self.report(action, cell, event.modifiers);
+        // Programs scroll by whole lines.
+        let total = self.scroll_remainder + distance / layout.cell.height;
+        self.scroll_remainder = total.fract();
+        let (up, lines) = (total > 0.0, total.abs() as usize);
+        if reports {
+            let action = if up {
+                MouseAction::WheelUp
+            } else {
+                MouseAction::WheelDown
+            };
+            for _ in 0..lines {
+                self.report(action, hit.program, event.modifiers);
             }
-        } else if mode.contains(TermMode::ALT_SCREEN | TermMode::ALTERNATE_SCROLL)
-            && !event.modifiers.shift
-        {
+        } else {
             // Pagers have no scrollback of ours to show, so scroll them with arrow keys.
             let arrow: &[u8] = match (mode.contains(TermMode::APP_CURSOR), up) {
                 (true, true) => b"\x1bOA",
@@ -158,10 +213,7 @@ impl TerminalView {
                 (false, true) => b"\x1b[A",
                 (false, false) => b"\x1b[B",
             };
-            self.session
-                .write(arrow.repeat(lines.unsigned_abs() as usize));
-        } else {
-            self.scroll_by(Scroll::Delta(lines), cx);
+            self.session.write(arrow.repeat(lines));
         }
     }
 }

@@ -27,7 +27,7 @@ fn dragging_selects_text_to_copy(cx: &mut TestAppContext) {
     // A plain click clears the selection, and copying nothing keeps the clipboard.
     cx.simulate_click(start, Modifiers::default());
     active(&workspace, cx).read_with(cx, |view, _| {
-        assert!(view.session().term.lock().selection.is_none());
+        assert!(view.session().screen.lock().selected().is_none());
     });
     cx.dispatch_action(terminal::view::Copy);
     let copied = cx.read_from_clipboard().and_then(|item| item.text());

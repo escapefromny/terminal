@@ -1,0 +1,288 @@
+//! Everything a session has shown: a block per finished command, then the emulator.
+//!
+//! The emulator only ever holds the block in progress. When the shell starts a new prompt, the
+//! emulator's grid is lifted out whole and becomes a finished block, and it carries on with an
+//! empty one, keeping its modes and colors. Without marks from the shell there is only ever the
+//! block in progress, which is an ordinary terminal.
+
+use std::collections::VecDeque;
+
+use alacritty_terminal::event::EventListener;
+use alacritty_terminal::grid::{Dimensions, Grid};
+use alacritty_terminal::index::{Column, Line, Point};
+use alacritty_terminal::term::cell::Cell;
+use alacritty_terminal::term::{Config, Term, TermMode};
+
+use crate::marks::Mark;
+
+pub mod rows;
+pub mod scroll;
+pub mod selection;
+pub mod viewing;
+
+use scroll::Scroll;
+use selection::Selection;
+
+/// Most rows kept for one block beyond a screenful.
+const HISTORY: usize = 10_000;
+
+/// Most rows kept in finished blocks. The oldest blocks go first.
+const MAX_FINISHED_ROWS: usize = 20_000;
+
+/// Space above and below a block's text.
+pub const BLOCK_PADDING: f32 = 8.0;
+
+/// Identifies a block for as long as it exists. Later blocks have higher numbers.
+pub type BlockId = u64;
+
+/// What the shell said about a block.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BlockInfo {
+    pub command: Option<String>,
+    /// The first row after the prompt and command.
+    pub output_row: usize,
+    pub exit: Option<i32>,
+}
+
+impl BlockInfo {
+    /// Interrupting a command, or closing the pipe it writes to, isn't a failure worth flagging.
+    pub fn failed(&self) -> bool {
+        const INTERRUPTED: i32 = 128 + 2;
+        const PIPE_CLOSED: i32 = 128 + 13;
+        self.exit
+            .is_some_and(|exit| !matches!(exit, 0 | INTERRUPTED | PIPE_CLOSED))
+    }
+}
+
+struct Finished {
+    id: BlockId,
+    grid: Grid<Cell>,
+    rows: usize,
+    info: BlockInfo,
+}
+
+impl Finished {
+    fn rewrap(&mut self, columns: usize) {
+        let before_output = rows::lines_before(&self.grid, self.info.output_row);
+        let lines = self.grid.screen_lines();
+        self.grid.resize(true, lines, columns);
+        self.rows = rows::used(&self.grid);
+        self.info.output_row = rows::row_after_lines(&self.grid, before_output);
+    }
+}
+
+/// A block, finished or not.
+#[derive(Clone, Copy)]
+pub struct Block<'a> {
+    pub id: BlockId,
+    pub grid: &'a Grid<Cell>,
+    pub rows: usize,
+    pub info: &'a BlockInfo,
+}
+
+pub struct Screen<L> {
+    pub term: Term<L>,
+    finished: VecDeque<Finished>,
+    live: BlockInfo,
+    live_id: BlockId,
+    /// Whether the shell marks its prompts, and if so whether a command is running.
+    marked: bool,
+    running: bool,
+    /// Where the screen was last cleared. Following the output never shows anything above it.
+    cleared_at: (BlockId, usize),
+    scroll: Scroll,
+    selection: Option<Selection>,
+    selected_block: Option<BlockId>,
+    full_screen: bool,
+    /// The height of the view and of a row, as of the last frame.
+    view: f32,
+    row_height: f32,
+}
+
+impl<L: EventListener> Screen<L> {
+    pub fn new(size: &impl Dimensions, listener: L) -> Self {
+        let config = Config {
+            scrolling_history: HISTORY,
+            ..Config::default()
+        };
+        Self {
+            term: Term::new(config, size, listener),
+            finished: VecDeque::new(),
+            live: BlockInfo::default(),
+            live_id: 0,
+            marked: false,
+            running: false,
+            cleared_at: (0, 0),
+            scroll: Scroll::Bottom,
+            selection: None,
+            selected_block: None,
+            full_screen: false,
+            view: 0.0,
+            row_height: 1.0,
+        }
+    }
+
+    pub fn is_full_screen(&self) -> bool {
+        self.term.mode().contains(TermMode::ALT_SCREEN)
+    }
+
+    /// How many blocks there are, counting the one in progress.
+    pub fn count(&self) -> usize {
+        self.finished.len() + 1
+    }
+
+    pub fn block(&self, index: usize) -> Block<'_> {
+        match self.finished.get(index) {
+            Some(block) => Block {
+                id: block.id,
+                grid: &block.grid,
+                rows: block.rows,
+                info: &block.info,
+            },
+            None => Block {
+                id: self.live_id,
+                grid: self.term.grid(),
+                rows: self.live_rows(),
+                info: &self.live,
+            },
+        }
+    }
+
+    /// The index of a block, or of the one after it if it is gone.
+    fn index_of(&self, id: BlockId) -> usize {
+        self.finished.partition_point(|block| block.id < id)
+    }
+
+    pub fn block_by_id(&self, id: BlockId) -> Option<Block<'_>> {
+        Some(self.block(self.index_of(id))).filter(|block| block.id == id)
+    }
+
+    fn live_rows(&self) -> usize {
+        let grid = self.term.grid();
+        if self.is_full_screen() {
+            return grid.total_lines();
+        }
+        let cursor = grid.history_size() + grid.cursor.point.line.0 as usize;
+        rows::used(grid).max(cursor + 1)
+    }
+
+    /// Acts on something the program sent, once the emulator has processed it.
+    pub fn mark(&mut self, mark: Mark) {
+        if self.is_full_screen() {
+            return;
+        }
+        match mark {
+            Mark::PromptStart => {
+                self.marked = true;
+                self.finish_block();
+            }
+            Mark::CommandStart { command } => {
+                let grid = self.term.grid();
+                self.live.command = command;
+                self.live.output_row = grid.history_size() + grid.cursor.point.line.0 as usize;
+                self.running = true;
+            }
+            Mark::CommandEnd { exit } => {
+                if self.running {
+                    self.live.exit = exit;
+                    self.running = false;
+                }
+            }
+            Mark::ScreenCleared => {
+                // At a prompt, all that was pushed out of view is the prompt being redrawn.
+                if self.marked && !self.running {
+                    self.term.grid_mut().clear_history();
+                }
+                self.cleared(self.term.grid().history_size());
+            }
+            Mark::HistoryCleared => {
+                self.finished.clear();
+                self.live.output_row = 0;
+                self.cleared(0);
+            }
+        }
+    }
+
+    fn cleared(&mut self, row: usize) {
+        self.cleared_at = (self.live_id, row);
+        self.scroll = Scroll::Bottom;
+        self.selection = None;
+        self.selected_block = None;
+    }
+
+    /// Notices what output did that affects more than the emulator.
+    pub fn output_written(&mut self) {
+        let full_screen = self.is_full_screen();
+        // Once history is full, rows are numbered differently after every line.
+        let renumbered = !full_screen && self.term.grid().history_size() >= HISTORY;
+        if renumbered {
+            self.live.output_row = 0;
+        }
+        let touched = self
+            .selected()
+            .is_some_and(|selected| selected.touches(self.live_id));
+        if full_screen != self.full_screen || (renumbered && touched) {
+            self.selection = None;
+        }
+        self.full_screen = full_screen;
+    }
+
+    /// Turns the block in progress into a finished one and starts another.
+    fn finish_block(&mut self) {
+        let rows = rows::used(self.term.grid());
+        let info = std::mem::take(&mut self.live);
+        self.running = false;
+
+        let (lines, columns) = (self.term.screen_lines(), self.term.columns());
+        let mut next = Grid::new(lines, columns, HISTORY);
+        next.cursor = self.term.grid().cursor.clone();
+        next.cursor.point = Point::new(Line(0), Column(0));
+        next.cursor.input_needs_wrap = false;
+        let mut grid = std::mem::replace(self.term.grid_mut(), next);
+        if rows == 0 {
+            // Nothing was shown, as before the first prompt.
+            if self.cleared_at.0 == self.live_id {
+                self.cleared_at.1 = 0;
+            }
+            return;
+        }
+
+        // Drop the unused rows below the text.
+        let kept = rows.saturating_sub(grid.history_size()).max(1);
+        grid.cursor.point = Point::new(Line(kept as i32 - 1), Column(0));
+        grid.resize(false, kept, columns);
+        grid.truncate();
+
+        let id = self.live_id;
+        self.finished.push_back(Finished {
+            id,
+            grid,
+            rows,
+            info,
+        });
+        self.live_id += 1;
+        if self.cleared_at.0 == id && self.cleared_at.1 >= rows {
+            self.cleared_at = (self.live_id, 0);
+        }
+
+        let mut total: usize = self.finished.iter().map(|block| block.rows).sum();
+        while total > MAX_FINISHED_ROWS && self.finished.len() > 1 {
+            total -= self.finished.pop_front().map_or(0, |block| block.rows);
+        }
+    }
+
+    /// Finished blocks are re-wrapped only when they are next looked at.
+    pub fn resize(&mut self, size: impl Dimensions) {
+        let rewraps = size.columns() != self.term.columns();
+        let before_output = rows::lines_before(self.term.grid(), self.live.output_row);
+        self.term.resize(size);
+        if rewraps {
+            self.selection = None;
+            self.live.output_row = rows::row_after_lines(self.term.grid(), before_output);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "screen/tests.rs"]
+mod tests;

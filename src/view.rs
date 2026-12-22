@@ -3,8 +3,6 @@
 use std::io;
 use std::sync::Arc;
 
-use alacritty_terminal::grid::Scroll;
-use alacritty_terminal::index::Point as GridPoint;
 use alacritty_terminal::term::TermMode;
 use gpui::{
     ClipboardItem, Context, EventEmitter, FocusHandle, IntoElement, KeyDownEvent, ParentElement,
@@ -12,27 +10,35 @@ use gpui::{
 };
 
 pub use crate::element::cell_size;
-use crate::element::{GridLayout, TerminalElement};
-use crate::frame::Frame;
+use crate::element::{GridLayout, TerminalElement, grid_in};
+use crate::frame::{Frame, Viewing};
 use crate::keys::{self, KeyStyle};
 use crate::palette::Palette;
-use crate::session::{GridSize, Session, SessionEvent, SessionOptions};
+use crate::screen::viewing::Step;
+use crate::screen::{Block, BlockId};
+use crate::session::{GridSize, Session, SessionEvent, SessionOptions, SessionScreen};
 
 mod pointer;
+
+use pointer::Placed;
 
 actions!(
     terminal,
     [
         Copy,
+        CopyCommand,
+        CopyOutput,
         Paste,
         ScrollPageUp,
         ScrollPageDown,
         ScrollToTop,
-        ScrollToBottom
+        ScrollToBottom,
+        SelectOlderBlock,
+        SelectNewerBlock
     ]
 );
 
-/// Space between the grid and the edges of its tab.
+/// Space on either side of the grid.
 pub const PADDING: Pixels = px(8.0);
 
 const DEFAULT_TITLE: &str = "Terminal";
@@ -51,11 +57,15 @@ pub struct TerminalView {
     /// Text an input method is still composing.
     composing: String,
     layout: Option<GridLayout>,
+    /// The blocks in view, for finding what the mouse is over.
+    placed: Vec<Placed>,
     selecting: bool,
+    /// The block that was selected when the mouse went down.
+    click_block: Option<BlockId>,
     /// Scrolling that hasn't added up to a whole line yet.
     scroll_remainder: f32,
     /// The last cell reported while the mouse moved, so a cell is reported once.
-    reported_cell: Option<GridPoint<usize>>,
+    reported_cell: Option<(usize, usize)>,
     /// What the program was last told about focus.
     reported_focus: bool,
     _events: Task<()>,
@@ -97,7 +107,9 @@ impl TerminalView {
             title: None,
             composing: String::new(),
             layout: None,
+            placed: Vec::new(),
             selecting: false,
+            click_block: None,
             scroll_remainder: 0.0,
             reported_cell: None,
             reported_focus: false,
@@ -122,12 +134,20 @@ impl TerminalView {
     }
 
     /// Fits the session to the space it has and captures what to draw there.
-    pub fn capture(&mut self, layout: GridLayout, size: GridSize, window: &Window) -> Frame {
+    pub fn capture(&mut self, layout: GridLayout, window: &Window) -> Frame {
         self.layout = Some(layout);
-        self.session.resize(size);
+        self.session
+            .resize(grid_in(layout.bounds.size, layout.cell));
         self.session.begin_frame();
-        let focused = self.has_focus(window);
-        Frame::capture(&self.session.term.lock(), &self.palette, focused)
+        let viewing = Viewing {
+            palette: &self.palette,
+            focused: self.has_focus(window),
+            height: layout.bounds.size.height.into(),
+            row_height: layout.cell.height.into(),
+        };
+        let frame = Frame::capture(&mut self.session.screen.lock(), viewing);
+        self.placed = frame.blocks.iter().map(Placed::from).collect();
+        frame
     }
 
     fn has_focus(&self, window: &Window) -> bool {
@@ -151,7 +171,7 @@ impl TerminalView {
     }
 
     pub fn mode(&self) -> TermMode {
-        *self.session.term.lock().mode()
+        *self.session.screen.lock().term.mode()
     }
 
     /// Sends input the user typed, which also returns the view to the prompt.
@@ -160,9 +180,9 @@ impl TerminalView {
             return;
         }
         {
-            let mut term = self.session.term.lock();
-            term.selection = None;
-            term.scroll_display(Scroll::Bottom);
+            let mut screen = self.session.screen.lock();
+            screen.deselect();
+            screen.scroll_to_bottom();
         }
         self.session.write(bytes);
         cx.notify();
@@ -180,6 +200,12 @@ impl TerminalView {
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let plain_escape = event.keystroke.key == "escape" && !event.keystroke.modifiers.modified();
+        if plain_escape && self.session.screen.lock().deselect() {
+            cx.notify();
+            cx.stop_propagation();
+            return;
+        }
         if let Some(bytes) = keys::encode(&event.keystroke, self.mode(), KeyStyle::NATIVE) {
             self.type_bytes(bytes, cx);
             cx.stop_propagation();
@@ -187,9 +213,10 @@ impl TerminalView {
     }
 
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
-        let text = self.session.term.lock().selection_to_string();
-        if let Some(text) = text.filter(|text| !text.is_empty()) {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        let text = self.session.screen.lock().selected_text();
+        match text {
+            Some(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+            None => self.copy_block(|block| Some(block.text()), cx),
         }
     }
 
@@ -200,8 +227,17 @@ impl TerminalView {
         }
     }
 
-    fn scroll_by(&mut self, scroll: Scroll, cx: &mut Context<Self>) {
-        self.session.term.lock().scroll_display(scroll);
+    fn copy_block(&self, text: impl Fn(Block) -> Option<String>, cx: &mut Context<Self>) {
+        let screen = self.session.screen.lock();
+        let text = screen.selected_block().and_then(text);
+        drop(screen);
+        if let Some(text) = text.filter(|text| !text.is_empty()) {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+    }
+
+    fn with_screen(&self, change: impl FnOnce(&mut SessionScreen), cx: &mut Context<Self>) {
+        change(&mut self.session.screen.lock());
         cx.notify();
     }
 
@@ -231,20 +267,31 @@ impl Render for TerminalView {
             .key_context("Terminal")
             .track_focus(&self.focus_handle)
             .size_full()
-            .p(PADDING)
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::paste))
+            .on_action(cx.listener(|view, _: &CopyCommand, _, cx| {
+                view.copy_block(|block| block.info.command.clone(), cx);
+            }))
+            .on_action(cx.listener(|view, _: &CopyOutput, _, cx| {
+                view.copy_block(|block| Some(block.output()), cx);
+            }))
             .on_action(cx.listener(|view, _: &ScrollPageUp, _, cx| {
-                view.scroll_by(Scroll::PageUp, cx);
+                view.with_screen(|screen| screen.scroll_page(-1.0), cx);
             }))
             .on_action(cx.listener(|view, _: &ScrollPageDown, _, cx| {
-                view.scroll_by(Scroll::PageDown, cx);
+                view.with_screen(|screen| screen.scroll_page(1.0), cx);
             }))
             .on_action(cx.listener(|view, _: &ScrollToTop, _, cx| {
-                view.scroll_by(Scroll::Top, cx);
+                view.with_screen(SessionScreen::scroll_to_top, cx);
             }))
             .on_action(cx.listener(|view, _: &ScrollToBottom, _, cx| {
-                view.scroll_by(Scroll::Bottom, cx);
+                view.with_screen(SessionScreen::scroll_to_bottom, cx);
+            }))
+            .on_action(cx.listener(|view, _: &SelectOlderBlock, _, cx| {
+                view.with_screen(|screen| screen.step_block(Step::Older), cx);
+            }))
+            .on_action(cx.listener(|view, _: &SelectNewerBlock, _, cx| {
+                view.with_screen(|screen| screen.step_block(Step::Newer), cx);
             }))
             .on_key_down(cx.listener(Self::key_down))
             .child(TerminalElement::new(cx.entity()))

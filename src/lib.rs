@@ -2,13 +2,17 @@
 
 pub mod app;
 mod element;
+pub mod feed;
 pub mod frame;
 mod glyphs;
 pub mod keys;
+pub mod marks;
 pub mod mouse;
 pub mod palette;
 mod pty_loop;
+pub mod screen;
 pub mod session;
+mod shell_integration;
 pub mod tab_drag;
 pub mod tab_strip;
 pub mod tab_title;

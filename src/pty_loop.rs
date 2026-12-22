@@ -1,7 +1,7 @@
 //! The thread that owns a PTY: reads its output into the emulator and writes input to it.
 //!
 //! alacritty_terminal ships an equivalent `EventLoop`, but it owns the parser and exposes no way
-//! to see the byte stream. Command blocks need to see it, so this loop is ours.
+//! to see the byte stream. Command blocks are cut where the shell marks it, so this loop is ours.
 
 use std::borrow::Cow;
 use std::collections::VecDeque;
@@ -13,10 +13,11 @@ use std::time::Instant;
 
 use alacritty_terminal::event::{Event, EventListener, OnResize, WindowSize};
 use alacritty_terminal::sync::FairMutex;
-use alacritty_terminal::term::Term;
 use alacritty_terminal::tty::{ChildEvent, EventedPty, EventedReadWrite, Pty};
-use alacritty_terminal::vte::ansi;
 use polling::{Event as PollEvent, Events, PollMode, Poller};
+
+use crate::feed::Feed;
+use crate::screen::Screen;
 
 const READ_BUFFER_SIZE: usize = 64 * 1024;
 
@@ -88,7 +89,7 @@ pub fn channel() -> io::Result<(PtySender, PtyReceiver)> {
 pub fn spawn<L>(
     receiver: PtyReceiver,
     pty: Pty,
-    term: Arc<FairMutex<Term<L>>>,
+    screen: Arc<FairMutex<Screen<L>>>,
     listener: L,
 ) -> io::Result<JoinHandle<()>>
 where
@@ -101,9 +102,9 @@ where
                 pty,
                 rx: receiver.rx,
                 poller: receiver.poller,
-                term,
+                screen,
                 listener,
-                parser: ansi::Processor::new(),
+                feed: Feed::default(),
                 pending: VecDeque::new(),
             };
             if let Err(err) = pty_loop.run() {
@@ -117,9 +118,9 @@ struct PtyLoop<L: EventListener> {
     pty: Pty,
     rx: Receiver<Msg>,
     poller: Arc<Poller>,
-    term: Arc<FairMutex<Term<L>>>,
+    screen: Arc<FairMutex<Screen<L>>>,
     listener: L,
-    parser: ansi::Processor,
+    feed: Feed,
     pending: VecDeque<u8>,
 }
 
@@ -143,7 +144,7 @@ impl<L: EventListener> PtyLoop<L> {
         let mut wants_write = false;
 
         loop {
-            let sync_deadline = self.parser.sync_timeout().sync_timeout();
+            let sync_deadline = self.feed.deadline();
             let timeout = sync_deadline.map(|at| at.saturating_duration_since(Instant::now()));
 
             events.clear();
@@ -156,7 +157,7 @@ impl<L: EventListener> PtyLoop<L> {
 
             // An app that began a synchronized update and never ended it must not freeze the view.
             if sync_deadline.is_some_and(|at| Instant::now() >= at) {
-                self.parser.stop_sync(&mut *self.term.lock());
+                self.feed.stop_waiting(&mut self.screen.lock());
                 self.listener.send_event(Event::Wakeup);
             }
 
@@ -198,7 +199,7 @@ impl<L: EventListener> PtyLoop<L> {
             match self.pty.reader().read(buf) {
                 Ok(0) => break,
                 Ok(len) => {
-                    self.parser.advance(&mut *self.term.lock(), &buf[..len]);
+                    self.feed.write(&mut self.screen.lock(), &buf[..len]);
                     total += len;
                 }
                 Err(err) if err.kind() == ErrorKind::Interrupted => {}
@@ -211,7 +212,7 @@ impl<L: EventListener> PtyLoop<L> {
         }
 
         // Bytes held back by a synchronized update haven't changed anything visible yet.
-        if total > self.parser.sync_bytes_count() {
+        if total > self.feed.held_back() {
             self.listener.send_event(Event::Wakeup);
         }
         Ok(())

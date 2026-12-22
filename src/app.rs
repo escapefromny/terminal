@@ -7,7 +7,10 @@ use gpui::{
 
 use crate::session::SessionOptions;
 use crate::title_bar::{self, ButtonSource};
-use crate::view::{Copy, Paste, ScrollPageDown, ScrollPageUp, ScrollToBottom, ScrollToTop};
+use crate::view::{
+    Copy, CopyCommand, CopyOutput, Paste, ScrollPageDown, ScrollPageUp, ScrollToBottom,
+    ScrollToTop, SelectNewerBlock, SelectOlderBlock,
+};
 use crate::workspace::{
     CloseTab, NewTab, NextTab, PreviousTab, SelectLastTab, SelectTab, Workspace,
 };
@@ -16,7 +19,7 @@ actions!(app, [Quit]);
 
 const APP_NAME: &str = "Terminal";
 /// Desktops group windows by this, and cabbie will match it to treat us as a terminal.
-const APP_ID: &str = "com.bsneed.terminal";
+pub const APP_ID: &str = "com.bsneed.terminal";
 
 pub fn run() {
     gpui_platform::application().run(|cx: &mut App| {
@@ -53,8 +56,8 @@ fn open_window(cx: &mut App) {
         },
         |window, cx| {
             let options = SessionOptions {
-                command: None,
                 working_directory: std::env::home_dir(),
+                ..SessionOptions::default()
             };
             cx.new(|cx| Workspace::new(options, ButtonSource::NATIVE, window, cx))
         },
@@ -84,6 +87,14 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(keys("cmd-shift-[", "ctrl-pageup"), PreviousTab, None),
         KeyBinding::new(keys("cmd-c", "ctrl-shift-c"), Copy, terminal),
         KeyBinding::new(keys("cmd-v", "ctrl-shift-v"), Paste, terminal),
+        KeyBinding::new(keys("cmd-shift-c", "ctrl-alt-c"), CopyCommand, terminal),
+        KeyBinding::new(keys("cmd-alt-c", "ctrl-alt-o"), CopyOutput, terminal),
+        KeyBinding::new(keys("cmd-up", "ctrl-shift-up"), SelectOlderBlock, terminal),
+        KeyBinding::new(
+            keys("cmd-down", "ctrl-shift-down"),
+            SelectNewerBlock,
+            terminal,
+        ),
         KeyBinding::new("shift-pageup", ScrollPageUp, terminal),
         KeyBinding::new("shift-pagedown", ScrollPageDown, terminal),
         KeyBinding::new("shift-home", ScrollToTop, terminal),
@@ -117,6 +128,13 @@ fn set_menus(cx: &mut App) {
         Menu::new("Edit").items([
             MenuItem::os_action("Copy", Copy, OsAction::Copy),
             MenuItem::os_action("Paste", Paste, OsAction::Paste),
+            MenuItem::separator(),
+            MenuItem::action("Copy Block Command", CopyCommand),
+            MenuItem::action("Copy Block Output", CopyOutput),
+        ]),
+        Menu::new("Blocks").items([
+            MenuItem::action("Select Previous Block", SelectOlderBlock),
+            MenuItem::action("Select Next Block", SelectNewerBlock),
         ]),
         Menu::new("Window").items([
             MenuItem::action("Next Tab", NextTab),

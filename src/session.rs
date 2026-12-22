@@ -10,12 +10,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use alacritty_terminal::event::{Event, EventListener, WindowSize};
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::sync::FairMutex;
-use alacritty_terminal::term::{Config, Term};
 use alacritty_terminal::tty::{self, Options, Shell};
 use alacritty_terminal::vte::ansi::Rgb;
 
 use crate::palette::Palette;
 use crate::pty_loop::{self, PtySender};
+use crate::screen::Screen;
+use crate::shell_integration;
 
 /// The size of a terminal, in cells and in pixels per cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,10 +147,15 @@ pub struct SessionOptions {
     /// Program and arguments. `None` starts the user's login shell.
     pub command: Option<(String, Vec<String>)>,
     pub working_directory: Option<PathBuf>,
+    /// Added to the environment this process has.
+    pub env: HashMap<String, String>,
 }
 
+/// The screen of a running session.
+pub type SessionScreen = Screen<Listener>;
+
 pub struct Session {
-    pub term: Arc<FairMutex<Term<Listener>>>,
+    pub screen: Arc<FairMutex<SessionScreen>>,
     pty: PtySender,
     change_pending: Arc<AtomicBool>,
     size: Arc<FairMutex<GridSize>>,
@@ -162,13 +168,26 @@ impl Session {
         size: GridSize,
         palette: Arc<Palette>,
     ) -> io::Result<(Self, async_channel::Receiver<SessionEvent>)> {
+        let variable =
+            |name: &str| (options.env.get(name).cloned()).or_else(|| std::env::var(name).ok());
+        let shell = match &options.command {
+            Some((program, _)) => Some(program.clone()),
+            None => variable("SHELL"),
+        };
+        let mut env = environment(variable("LANG").is_some());
+        let zdotdir = variable("ZDOTDIR");
+        env.extend(options.env);
+        env.extend(shell_integration::environment(
+            shell.as_deref(),
+            zdotdir.as_deref(),
+        ));
         let options = Options {
             shell: options
                 .command
                 .map(|(program, args)| Shell::new(program, args)),
             working_directory: options.working_directory,
             drain_on_exit: true,
-            env: environment(std::env::var_os("LANG").is_some()),
+            env,
         };
         let pty = {
             let _guard = SPAWNING.lock().unwrap_or_else(PoisonError::into_inner);
@@ -186,16 +205,12 @@ impl Session {
             palette,
             size: size_cell.clone(),
         };
-        let term = Arc::new(FairMutex::new(Term::new(
-            Config::default(),
-            &size,
-            listener.clone(),
-        )));
-        pty_loop::spawn(receiver, pty, term.clone(), listener)?;
+        let screen = Arc::new(FairMutex::new(Screen::new(&size, listener.clone())));
+        pty_loop::spawn(receiver, pty, screen.clone(), listener)?;
 
         Ok((
             Self {
-                term,
+                screen,
                 pty: sender,
                 change_pending,
                 size: size_cell,
@@ -225,7 +240,7 @@ impl Session {
             }
             *current = size;
         }
-        self.term.lock().resize(size);
+        self.screen.lock().resize(size);
         self.pty.resize(size.into());
     }
 }

@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use alacritty_terminal::term::TermMode;
 use async_channel::{Receiver, TryRecvError};
-use terminal::frame::Frame;
 use terminal::palette::Palette;
+use terminal::screen::rows;
 use terminal::session::{GridSize, Session, SessionEvent, SessionOptions};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -34,6 +34,7 @@ fn start(command: Option<(String, Vec<String>)>) -> Harness {
     let options = SessionOptions {
         command,
         working_directory: Some("/".into()),
+        ..SessionOptions::default()
     };
     let palette = Arc::new(Palette::solarized_dark());
     let (session, events) = Session::spawn(options, size(80, 24), palette).unwrap();
@@ -46,18 +47,11 @@ fn start(command: Option<(String, Vec<String>)>) -> Harness {
 
 impl Harness {
     fn screen(&self) -> String {
-        let palette = Palette::solarized_dark();
-        let frame = Frame::capture(&self.session.term.lock(), &palette, true);
-        let mut screen = String::new();
-        let mut line = 0;
-        for span in &frame.spans {
-            while line < span.line {
-                screen.push('\n');
-                line += 1;
-            }
-            screen.push_str(&span.text);
-        }
-        screen
+        let screen = self.session.screen.lock();
+        let block = screen.block(screen.count() - 1);
+        rows::text(block.grid, (0, 0), (block.rows - 1, usize::MAX))
+            .trim_end()
+            .to_owned()
     }
 
     #[track_caller]
@@ -165,7 +159,7 @@ fn titles_bells_and_copies_are_announced() {
     ] {
         assert!(harness.seen.contains(&expected), "missing {expected:?}");
     }
-    let mode = *harness.session.term.lock().mode();
+    let mode = *harness.session.screen.lock().term.mode();
     assert!(mode.contains(TermMode::BRACKETED_PASTE));
 }
 
@@ -242,6 +236,7 @@ fn a_missing_program_is_an_error() {
     let options = SessionOptions {
         command: Some(("/no/such/shell".into(), Vec::new())),
         working_directory: None,
+        ..SessionOptions::default()
     };
     let palette = Arc::new(Palette::solarized_dark());
     assert!(Session::spawn(options, size(80, 24), palette).is_err());

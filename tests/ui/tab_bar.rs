@@ -203,7 +203,7 @@ fn dragging_a_tab_over_the_terminal_does_not_select_text(cx: &mut TestAppContext
     cx.simulate_mouse_move(below, MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_up(below, MouseButton::Left, Modifiers::default());
     active(&workspace, cx).read_with(cx, |view, _| {
-        assert!(view.session().term.lock().selection.is_none());
+        assert!(view.session().screen.lock().selected().is_none());
     });
     assert_eq!(state(&workspace, cx), (2, 1));
 }

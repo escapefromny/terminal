@@ -11,14 +11,14 @@ use gpui::{
     size,
 };
 
-use crate::element::{cell_size, grid_size};
+use crate::element::{cell_size, grid_in};
 use crate::palette::Palette;
 use crate::session::{GridSize, SessionOptions};
 use crate::tab_drag::{BarDrag, Slide};
 use crate::tab_title;
 use crate::tabs::TabList;
 use crate::title_bar::{self, ButtonSource};
-use crate::view::{PADDING, TerminalEvent, TerminalView};
+use crate::view::{TerminalEvent, TerminalView};
 
 mod dragging;
 mod tab_bar;
@@ -124,11 +124,8 @@ impl Workspace {
     /// The grid a tab will get, so its shell starts at the right size and never redraws a prompt.
     fn available_grid(window: &Window) -> GridSize {
         let viewport = window.viewport_size();
-        let area = size(
-            viewport.width - PADDING * 2.0,
-            viewport.height - title_bar::HEIGHT - PADDING * 2.0,
-        );
-        grid_size(area, cell_size(window))
+        let view = size(viewport.width, viewport.height - title_bar::HEIGHT);
+        grid_in(view, cell_size(window))
     }
 
     fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {

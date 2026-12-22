@@ -1,0 +1,45 @@
+# Marks where each prompt and command begins and ends, so the terminal can show them as blocks.
+#
+# zsh reads this in place of the user's own .zshenv because the terminal points ZDOTDIR at it. It
+# puts ZDOTDIR back before anything else, so every other startup file is found as usual.
+
+if [[ -n "${TERMINAL_ZDOTDIR+set}" ]]; then
+  builtin export ZDOTDIR="$TERMINAL_ZDOTDIR"
+  builtin unset TERMINAL_ZDOTDIR
+else
+  builtin unset ZDOTDIR
+fi
+
+{
+  if [[ -r "${ZDOTDIR-$HOME}/.zshenv" ]]; then
+    builtin source "${ZDOTDIR-$HOME}/.zshenv"
+  fi
+} always {
+  if [[ -o interactive ]]; then
+    _terminal_precmd() {
+      builtin local exit_status=$?
+      if (( ${+_terminal_running} )); then
+        builtin unset _terminal_running
+        builtin printf '\e]133;D;%d\a' $exit_status
+      fi
+      builtin printf '\e]133;A\a'
+    }
+
+    _terminal_preexec() {
+      builtin emulate -L zsh -o extended_glob -o no_multibyte
+      builtin typeset -g _terminal_running=1
+      # The command goes along percent-encoded, one byte at a time.
+      builtin printf '\e]133;C;cmdline_url=%s\a' \
+        "${1//(#m)[^a-zA-Z0-9_.\/ -]/%${(l:2::0:)$(( [##16] #MATCH ))}}"
+    }
+
+    # zsh fills out a last line that has no newline, so the prompt can't land on it. Ours never
+    # does, and the filler would be copied with the output.
+    builtin setopt no_prompt_sp
+
+    # First, so that whatever other hooks print belongs to the new block.
+    builtin typeset -ga precmd_functions preexec_functions
+    precmd_functions=(_terminal_precmd $precmd_functions)
+    preexec_functions=(_terminal_preexec $preexec_functions)
+  fi
+}
