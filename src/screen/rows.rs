@@ -1,6 +1,6 @@
 //! Reading a grid by row, counting from the first line of its history.
 
-use alacritty_terminal::grid::{Dimensions, Grid, Row};
+use alacritty_terminal::grid::{Dimensions, Grid, GridCell, Row};
 use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::SEMANTIC_ESCAPE_CHARS;
 use alacritty_terminal::term::cell::{Cell, Flags};
@@ -29,6 +29,13 @@ pub fn used(grid: &Grid<Cell>) -> usize {
         .rev()
         .find(|&index| !row(grid, index).is_clear())
         .map_or(0, |index| index + 1)
+}
+
+/// How many columns of a row are in use, up to the last one with anything in it.
+pub fn length(grid: &Grid<Cell>, index: usize) -> usize {
+    let cells = row(grid, index);
+    let last = (0..grid.columns()).rfind(|&column| !cells[Column(column)].is_empty());
+    last.map_or(0, |column| column + 1)
 }
 
 /// Whether a row's text continues on the next.

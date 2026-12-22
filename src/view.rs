@@ -19,6 +19,7 @@ use crate::screen::BlockId;
 use crate::session::{GridSize, Session, SessionEvent, SessionOptions, SessionScreen};
 
 mod bar;
+mod buttons;
 mod choice;
 mod clipboard;
 mod control_c;

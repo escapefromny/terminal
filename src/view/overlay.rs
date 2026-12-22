@@ -5,18 +5,13 @@
 
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, Context, Element, ElementId, Entity, GlobalElementId,
-    Hsla, InspectorElementId, IntoElement, LayoutId, MouseButton, MouseDownEvent, ParentElement,
-    PathBuilder, Pixels, Position, Stateful, Style, Styled, Window, canvas, div, fill, point,
-    prelude::*, px, relative, size,
+    Hsla, InspectorElementId, IntoElement, LayoutId, ParentElement, Pixels, Position, Style,
+    Styled, Window, div, px, relative,
 };
 
 use super::TerminalView;
-use super::pointer::Placed;
-use super::tip::tip;
 use crate::palette::Rgb;
 use crate::screen::{BLOCK_PADDING, BlockId};
-
-const BUTTON: f32 = 22.0;
 
 pub struct Overlay {
     pub view: Entity<TerminalView>,
@@ -103,15 +98,25 @@ impl TerminalView {
             .filter_map(|it| {
                 let filtered = screen.filter(it.id).is_some();
                 let wanted = hovered == Some(it.id) || selected == Some(it.id);
-                (filtered || wanted).then_some((*it, wanted, filtered))
+                if !(filtered || wanted) {
+                    return None;
+                }
+                let top = self.room_for_buttons(&screen, it, if wanted { 2 } else { 1 });
+                // One that is filtered says so even if there is no room, since it is hiding things.
+                let (top, wanted) = match top {
+                    Some(top) => (top, wanted),
+                    None if filtered => (it.top + BLOCK_PADDING, false),
+                    None => return None,
+                };
+                Some((it.id, top, wanted, filtered))
             })
             .collect();
         drop(screen);
 
         let rows: Vec<_> = rows
             .into_iter()
-            .filter_map(|(block, wanted, filtered)| {
-                self.block_buttons(block, wanted, filtered, window, cx)
+            .map(|(block, top, wanted, filtered)| {
+                self.block_buttons(block, top, wanted, filtered, window, cx)
             })
             .collect();
         div()
@@ -120,87 +125,6 @@ impl TerminalView {
             .overflow_hidden()
             .children(rows)
             .children(self.render_bar(cx))
-    }
-
-    /// The buttons at the end of a block's command. One that is filtered always shows it.
-    fn block_buttons(
-        &self,
-        block: Placed,
-        wanted: bool,
-        filtered: bool,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement + use<>> {
-        let row_height = f32::from(self.layout?.cell.height);
-        let top = block.top + BLOCK_PADDING + (row_height - BUTTON) / 2.0;
-        let id = block.id;
-        if block.top + BLOCK_PADDING < 0.0 && block.first_row == 0 && self.pinned.is_none() {
-            return None;
-        }
-        let lit = Hsla::from(self.palette.ansi[4]);
-        let muted = Hsla::from(self.palette.muted);
-        let shortcut = super::tip::shortcut(&super::FilterBlock, &self.focus_handle, window);
-        let tip_text = shortcut.map_or("Filter block".into(), |keys| {
-            format!("Filter block  {keys}")
-        });
-        let filter = self
-            .block_button(
-                ("filter-block", id),
-                if filtered { lit } else { muted },
-                funnel,
-            )
-            .debug_selector(move || format!("filter-{id}"))
-            .tooltip(tip(tip_text, &self.palette))
-            .on_click(cx.listener(move |view, _, window, cx| view.toggle_filter(id, window, cx)));
-        let more = wanted.then(|| {
-            self.block_button(("more", id), muted, dots)
-                .debug_selector(move || format!("more-{id}"))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |view, event: &MouseDownEvent, window, cx| {
-                        view.open_menu(id, event.position, window, cx);
-                    }),
-                )
-        });
-        Some(
-            div()
-                .absolute()
-                .top(px(top))
-                .right(px(6.0))
-                .flex()
-                .gap_1()
-                .child(filter)
-                .children(more),
-        )
-    }
-
-    fn block_button(
-        &self,
-        id: impl Into<ElementId>,
-        color: Hsla,
-        draw: fn(Bounds<Pixels>, Hsla, &mut Window),
-    ) -> Stateful<gpui::Div> {
-        let hover = Hsla::from(self.palette.selection);
-        div()
-            .id(id)
-            .size(px(BUTTON))
-            .rounded_sm()
-            // Solid, since a long command can run underneath.
-            .bg(Hsla::from(self.palette.background))
-            .hover(move |style| style.bg(hover))
-            .cursor_pointer()
-            .occlude()
-            .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                window.prevent_default();
-                cx.stop_propagation();
-            })
-            .child(
-                canvas(
-                    |_, _, _| {},
-                    move |bounds, (), window, _| draw(bounds, color, window),
-                )
-                .size_full(),
-            )
     }
 
     pub(super) fn color(&self, color: Rgb) -> Hsla {
@@ -232,37 +156,5 @@ impl TerminalView {
         };
         let lowest = f32::from(layout.bounds.size.height) - ROOM;
         px(wanted.min(lowest).max(GAP))
-    }
-}
-
-fn funnel(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
-    let corners = [
-        (0.24, 0.27),
-        (0.76, 0.27),
-        (0.56, 0.52),
-        (0.56, 0.77),
-        (0.44, 0.69),
-        (0.44, 0.52),
-    ];
-    let corners = corners.map(|(x, y)| {
-        point(
-            bounds.left() + bounds.size.width * x,
-            bounds.top() + bounds.size.height * y,
-        )
-    });
-    let mut path = PathBuilder::stroke(px(1.3));
-    path.add_polygon(&corners, true);
-    if let Ok(path) = path.build() {
-        window.paint_path(path, color);
-    }
-}
-
-fn dots(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
-    let side = px(3.0);
-    for offset in [-5.0, 0.0, 5.0] {
-        let center = bounds.center();
-        let origin = point(center.x - side / 2.0, center.y - side / 2.0 + px(offset));
-        let dot = fill(Bounds::new(origin, size(side, side)), color);
-        window.paint_quad(dot.corner_radii(side / 2.0));
     }
 }

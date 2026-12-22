@@ -35,7 +35,8 @@ only once you scroll up, so nothing covers a program that draws its own screen.
 
 Filtering leaves a block's command and the lines that match, or don't, with any number of lines
 around them. Enter closes the bar and keeps the filter, Escape removes it. Copying takes only what
-is showing. The same buttons are at the end of the command of the block under the mouse.
+is showing. Buttons for this and the menu are beside the command of the block under the mouse, if
+there is space.
 
 ## Tabs and panes
 

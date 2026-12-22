@@ -176,3 +176,70 @@ fn the_button_opens_a_menu_near_the_bottom_without_choosing(cx: &mut TestAppCont
     assert_eq!(clipboard(cx), None);
     cx.dispatch_action(Copy);
 }
+
+/// A command of thirty columns, with its prompt, and output that fills any width.
+const LONG: &str = r"
+    printf '\033]133;A\007$ %028d\r\n\033]133;C;cmdline_url=long\007' 0
+    printf '%0200d\r\n\033]133;D;0\007\033]133;A\007$ ' 0
+    sleep 60";
+
+/// Makes the terminal this many columns wide and points at the first block.
+fn narrow_to(columns: usize, cx: &mut VisualTestContext) {
+    let cell_width = cx
+        .update(|window, _| terminal::view::cell_size(window))
+        .width;
+    let width = cell_width * columns as f32 + terminal::view::PADDING * 2.0 + px(1.0);
+    cx.simulate_resize(gpui::size(width, px(600.0)));
+    cx.run_until_parked();
+    let command = cell(1, cx);
+    // Nudged, so that it counts as a move wherever the mouse was before.
+    cx.simulate_mouse_move(
+        point(command.x + px(2.0), command.y),
+        None,
+        Modifiers::default(),
+    );
+    cx.simulate_mouse_move(command, None, Modifiers::default());
+    cx.run_until_parked();
+}
+
+/// Which row of the command a button is on, if it is showing.
+fn row_of(button: &'static str, cx: &mut VisualTestContext) -> Option<usize> {
+    let first = cell(1, cx).y;
+    let height = cx
+        .update(|window, _| terminal::view::cell_size(window))
+        .height;
+    let button = cx.debug_bounds(button)?;
+    assert_eq!(button.size.height, height);
+    Some(((button.center().y - first) / height).round() as usize)
+}
+
+#[gpui::test]
+fn buttons_go_where_they_fit(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(LONG, cx);
+    wait_for_blocks(&workspace, 2, cx);
+    for (columns, row) in [
+        (80, Some(0)),
+        // The command fits, but not with buttons after it.
+        (32, None),
+        (30, None),
+        // It wraps, and its last row has space.
+        (25, Some(1)),
+        (16, None),
+    ] {
+        narrow_to(columns, cx);
+        assert_eq!(row_of("more-0", cx), row, "{columns} columns");
+        assert_eq!(row_of("filter-0", cx), row, "{columns} columns");
+    }
+}
+
+#[gpui::test]
+fn a_filter_always_shows(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(LONG, cx);
+    wait_for_blocks(&workspace, 2, cx);
+    cx.dispatch_action(terminal::view::FilterBlock);
+    cx.simulate_input("0");
+    cx.simulate_keystrokes("enter");
+    narrow_to(30, cx);
+    assert_eq!(row_of("filter-0", cx), Some(0));
+    assert_eq!(row_of("more-0", cx), None);
+}

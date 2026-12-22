@@ -20,7 +20,7 @@ pub struct Placed {
     pub top: f32,
     pub height: f32,
     pub first_row: usize,
-    rows: usize,
+    pub rows: usize,
 }
 
 impl From<&BlockFrame> for Placed {
