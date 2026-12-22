@@ -72,6 +72,16 @@ impl WindowFrame {
         })
     }
 
+    /// The surface to open so that the window has this size. Whether the desktop will draw the frame
+    /// isn't known until then, so this goes by what is usual.
+    pub fn surface_for(window: Size<Pixels>) -> Size<Pixels> {
+        if cfg!(target_os = "macos") {
+            window
+        } else {
+            size(window.width + MARGIN * 2.0, window.height + MARGIN * 2.0)
+        }
+    }
+
     /// The size of the window inside a surface of this size.
     pub fn inner_size(&self, surface: Size<Pixels>) -> Size<Pixels> {
         let margins = self.margins();
@@ -245,6 +255,10 @@ mod tests {
         assert_eq!(frame.margins(), Edges::all(MARGIN));
         assert_eq!(frame.corners(), Corners::all(RADIUS));
         assert_eq!(frame.inner_size(SURFACE), size(px(920.0), px(620.0)));
+        if !cfg!(target_os = "macos") {
+            let window = size(px(960.0), px(620.0));
+            assert_eq!(frame.inner_size(WindowFrame::surface_for(window)), window);
+        }
         assert!(EDGES.into_iter().all(|edge| frame.can_resize(edge)));
         // Only the grips take the mouse from what is behind the shadow.
         let region = frame.input_region(SURFACE);

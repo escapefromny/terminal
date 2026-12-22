@@ -11,6 +11,7 @@ use crate::view::{
     Copy, CopyCommand, CopyOutput, Paste, ScrollPageDown, ScrollPageUp, ScrollToBottom,
     ScrollToTop, SelectNewerBlock, SelectOlderBlock,
 };
+use crate::window_frame::WindowFrame;
 use crate::workspace::{
     CloseTab, NewTab, NextTab, PreviousTab, SelectLastTab, SelectTab, Workspace,
 };
@@ -38,7 +39,8 @@ pub fn run() {
 }
 
 fn open_window(cx: &mut App) {
-    let bounds = Bounds::centered(None, size(px(960.0), px(620.0)), cx);
+    let surface = WindowFrame::surface_for(size(px(960.0), px(620.0)));
+    let bounds = Bounds::centered(None, surface, cx);
     let opening = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
