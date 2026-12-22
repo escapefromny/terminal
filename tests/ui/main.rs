@@ -1,0 +1,103 @@
+//! The window driven as a user would, with real shells behind it.
+
+mod tab_bar;
+mod terminal_view;
+
+use std::time::{Duration, Instant};
+
+use gpui::{
+    ClipboardItem, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualContext,
+    VisualTestContext, point, px,
+};
+use terminal::app::bind_keys;
+use terminal::session::SessionOptions;
+use terminal::title_bar::{ButtonSource, MIN_GRAB_WIDTH};
+use terminal::view::TerminalView;
+use terminal::workspace::{CloseTab, NewTab, NextTab, PreviousTab, SelectTab, Workspace};
+
+const TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Opens a window whose tabs each run `script`.
+fn open<'a>(
+    script: &str,
+    cx: &'a mut TestAppContext,
+) -> (Entity<Workspace>, &'a mut VisualTestContext) {
+    open_with(script, ButtonSource::NATIVE, cx)
+}
+
+fn open_with<'a>(
+    script: &str,
+    buttons: ButtonSource,
+    cx: &'a mut TestAppContext,
+) -> (Entity<Workspace>, &'a mut VisualTestContext) {
+    cx.executor().allow_parking();
+    cx.update(bind_keys);
+    let options = SessionOptions {
+        command: Some(("/bin/sh".into(), vec!["-c".into(), script.into()])),
+        working_directory: Some("/".into()),
+    };
+    let (workspace, cx) =
+        cx.add_window_view(|window, cx| Workspace::new(options, buttons, window, cx));
+    cx.run_until_parked();
+    (workspace, cx)
+}
+
+fn active(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Entity<TerminalView> {
+    workspace.read_with(cx, |workspace, _| workspace.active_view().unwrap().clone())
+}
+
+fn screen(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
+    active(workspace, cx).read_with(cx, |view, _| {
+        use alacritty_terminal::grid::Dimensions;
+        use alacritty_terminal::index::{Column, Line, Point};
+        let term = view.session().term.lock();
+        let end = Point::new(
+            Line(term.screen_lines() as i32 - 1),
+            Column(term.columns() - 1),
+        );
+        term.bounds_to_string(Point::new(Line(0), Column(0)), end)
+    })
+}
+
+/// Shells answer on their own time, which the test clock knows nothing about.
+#[track_caller]
+fn wait(
+    what: &str,
+    cx: &mut VisualTestContext,
+    mut done: impl FnMut(&mut VisualTestContext) -> bool,
+) {
+    let deadline = Instant::now() + TIMEOUT;
+    loop {
+        cx.run_until_parked();
+        if done(cx) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[track_caller]
+fn wait_for_text(workspace: &Entity<Workspace>, text: &str, cx: &mut VisualTestContext) {
+    wait(text, cx, |cx| screen(workspace, cx).contains(text));
+}
+
+fn state(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> (usize, usize) {
+    workspace.read_with(cx, |workspace, _| {
+        (workspace.tab_count(), workspace.active_index())
+    })
+}
+
+fn center(selector: &'static str, cx: &mut VisualTestContext) -> Point<Pixels> {
+    cx.debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{selector} is not on screen"))
+        .center()
+}
+
+/// The middle of a cell in the first row.
+fn cell(column: usize, cx: &mut VisualTestContext) -> Point<Pixels> {
+    let tab_bar = cx.debug_bounds("tab-0").unwrap().bottom();
+    let size = cx.update(|window, _| terminal::view::cell_size(window));
+    let x = terminal::view::PADDING + size.width * (column as f32 + 0.25);
+    point(x, tab_bar + terminal::view::PADDING + size.height * 0.5)
+}

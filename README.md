@@ -16,7 +16,9 @@ A terminal built on [gpui](https://gpui.rs) and `alacritty_terminal`. The name i
 | `element.rs`, `glyphs.rs` | Paint a frame |
 | `view.rs`, `view/pointer.rs` | Keyboard, clipboard, selection, scrolling, mouse |
 | `keys.rs`, `mouse.rs` | Input to escape sequences |
-| `workspace.rs`, `tabs.rs` | The tab bar and which tab shows |
+| `workspace.rs`, `workspace/`, `tabs.rs` | The window: its tab bar and which tab shows |
+| `tab_drag.rs` | Sideways on a tab reorders it; any other drag in the bar moves the window |
+| `title_bar.rs` | Window buttons and the space kept free for grabbing the window |
 | `app.rs` | Shortcuts, menus, the window |
 
 No Tokio: each session has one thread, and it reaches the UI through a channel.
