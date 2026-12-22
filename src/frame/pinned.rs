@@ -4,6 +4,7 @@ use alacritty_terminal::event::EventListener;
 
 use super::{BlockFrame, Capture, Viewing, highlights};
 use crate::screen::Screen;
+use crate::screen::spacing::Spacing;
 
 pub(super) fn capture<L: EventListener>(
     screen: &mut Screen<L>,
@@ -13,7 +14,10 @@ pub(super) fn capture<L: EventListener>(
     let block = screen.block(pinned.index);
     let capture = Capture::new(screen, viewing, None);
     let first_row = pinned.rows.start;
-    let rows = pinned.rows.len();
+    let spacing = Spacing {
+        rows: pinned.rows.len(),
+        command_rows: 0,
+    };
     let highlights = highlights(screen, block, pinned.rows.clone());
     let (mut fills, mut spans) = capture.block(block, pinned.rows, &highlights);
     for fill in &mut fills {
@@ -27,7 +31,7 @@ pub(super) fn capture<L: EventListener>(
         top: pinned.top,
         height: pinned.height,
         first_row,
-        rows,
+        spacing,
         fills,
         spans,
         cursor: None,

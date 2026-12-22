@@ -76,16 +76,16 @@ pub(super) fn contents(
     cx: &mut App,
 ) -> Option<Bounds<Pixels>> {
     for area in &block.fills {
-        let cells = layout.cells(block.top, area.line, area.column, area.columns);
+        let cells = layout.cells(block, area.line, area.column, area.columns);
         window.paint_quad(fill(cells, Hsla::from(area.color)));
     }
     let cursor_bounds = block.cursor.map(|shown| {
-        let cells = layout.cells(block.top, shown.line, shown.column, shown.columns);
+        let cells = layout.cells(block, shown.line, shown.column, shown.columns);
         cursor(shown, cells, window);
         cells
     });
     for (span, shaped) in block.spans.iter().zip(lines) {
-        let cell = layout.cells(block.top, span.line, span.column, 1);
+        let cell = layout.cells(block, span.line, span.column, 1);
         let color = Hsla::from(span.style.color);
         let symbol = span.text.chars().next();
         if symbol.is_some_and(|symbol| glyphs::paint(symbol, cell, color, window)) {

@@ -7,7 +7,7 @@ use regex::Regex;
 use super::rows::Place;
 use super::scroll::Position;
 use super::search::{self, Match, Query};
-use super::{BLOCK_PADDING, BlockId, Screen};
+use super::{BlockId, Screen};
 
 /// Enough to be useful. An expression that matches every character would find millions.
 pub const MAX_MATCHES: usize = 10_000;
@@ -64,8 +64,8 @@ impl<L: EventListener> Screen<L> {
         let top = self.top();
         let position = self.position_after(top, self.pinned_height(top.index));
         let block = self.block(position.index);
-        let row = (position.offset - BLOCK_PADDING).max(0.0) / self.row_height;
-        let from = (block.id, (block.row_at(row as usize), 0));
+        let row = block.spacing().row_at(position.offset, self.row_height);
+        let from = (block.id, (block.row_at(row.unwrap_or(0)), 0));
         if let Some(find) = &mut self.find {
             let below = find
                 .matches
@@ -195,7 +195,8 @@ impl<L: EventListener> Screen<L> {
         if block.id != id {
             return;
         }
-        let offset = BLOCK_PADDING + block.shown_at(row) as f32 * self.row_height;
+        let row = block.shown_at(row);
+        let offset = block.spacing().top_of(row, self.row_height);
         let wanted = Position { index, offset };
         let top = self.top();
         // Clear of the pinned command and the bar with the query in it.

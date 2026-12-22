@@ -15,6 +15,7 @@ use alacritty_terminal::term::{Config, Term, TermMode};
 
 use crate::marks::{Mark, Whereabouts};
 
+mod command;
 pub mod filter;
 pub mod find;
 pub mod pinned;
@@ -22,12 +23,15 @@ pub mod rows;
 pub mod scroll;
 pub mod search;
 pub mod selection;
+pub mod spacing;
 pub mod viewing;
 
 use filter::Filtered;
 use find::Find;
 use scroll::Scroll;
 use selection::Selection;
+use spacing::Spacing;
+pub use spacing::{BLOCK_PADDING, OUTPUT_GAP};
 
 /// How many rows to keep for one block beyond a screenful.
 const HISTORY: usize = 10_000;
@@ -38,9 +42,6 @@ const SLACK: usize = 2_000;
 
 /// Most rows kept in finished blocks. The oldest blocks go first.
 const MAX_FINISHED_ROWS: usize = 20_000;
-
-/// Space above and below a block's text.
-pub const BLOCK_PADDING: f32 = 16.0;
 
 /// Identifies a block for as long as it exists. Later blocks have higher numbers.
 pub type BlockId = u64;
@@ -105,6 +106,20 @@ pub struct Block<'a> {
     pub info: &'a BlockInfo,
     /// What a filter has hidden.
     pub filtered: Option<&'a Filtered>,
+    /// Whether a program has the whole screen, with rows that aren't the block's own.
+    full_screen: bool,
+}
+
+impl Block<'_> {
+    pub fn spacing(&self) -> Spacing {
+        let rows = self.shown_rows();
+        let command_rows = if self.full_screen {
+            0
+        } else {
+            self.shown_at(self.info.output_row).min(rows)
+        };
+        Spacing { rows, command_rows }
+    }
 }
 
 pub struct Screen<L> {
@@ -170,6 +185,7 @@ impl<L: EventListener> Screen<L> {
                 rows: block.rows,
                 info: &block.info,
                 filtered: block.filtered.as_ref(),
+                full_screen: false,
             },
             None => Block {
                 id: self.live_id,
@@ -178,6 +194,7 @@ impl<L: EventListener> Screen<L> {
                 info: &self.live,
                 // A full-screen program has a screen of its own.
                 filtered: self.live_filter.as_ref().filter(|_| !self.is_full_screen()),
+                full_screen: self.is_full_screen(),
             },
         }
     }

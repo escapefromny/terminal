@@ -419,3 +419,52 @@ fn a_command_is_running_until_it_ends() {
     shell.write("\x1b]133;A\x07$ \x1b]133;C\x07");
     assert_eq!(shell.screen.running_command(), Some("A command"));
 }
+
+/// The text the newest block takes for its command, a piece at a time.
+fn command_in(screen: &Screen<VoidListener>) -> Vec<String> {
+    let block = screen.block(screen.count() - 1);
+    let places = block.command_places().into_iter();
+    places
+        .map(|place| rows::text(block.grid, place.start, place.end))
+        .collect()
+}
+
+#[test]
+fn the_command_is_told_apart_from_its_prompt() {
+    for (shown, command, expected) in [
+        ("$ ls", "ls", &["ls"][..]),
+        // The same text in the prompt isn't it.
+        ("ls ls$ ls", "ls", &["ls"]),
+        // Nor is a part of the prompt on the right.
+        ("$ ls        ls main", "ls", &["ls"]),
+        ("~/dir\r\n$ make all", "make all", &["make all"]),
+        // Wrapped at twenty columns.
+        (
+            "$ echo 0123456789 abcdef",
+            "echo 0123456789 abcdef",
+            &["echo 0123456789 abcdef"],
+        ),
+        (
+            "$ for a in b\r\nfor> do c; done",
+            "for a in b\ndo c; done\n",
+            &["for a in b", "do c; done"],
+        ),
+        // Shown some other way than it ran.
+        ("$ !!", "make", &[]),
+        ("$ ", "", &[]),
+    ] {
+        let mut shell = Shell::new();
+        let encoded = command.replace('\n', "%0A").replace(';', "%3B");
+        shell.write(&format!(
+            "\x1b]133;A\x07{shown}\r\n\x1b]133;C;cmdline_url={encoded}\x07out"
+        ));
+        assert_eq!(command_in(&shell.screen), expected, "{shown:?}");
+    }
+}
+
+#[test]
+fn a_prompt_has_no_command_yet() {
+    let mut shell = Shell::new();
+    shell.write("ls");
+    assert!(command_in(&shell.screen).is_empty());
+}

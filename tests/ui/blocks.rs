@@ -26,7 +26,9 @@ fn place(block: usize, row: usize, column: usize, cx: &mut VisualTestContext) ->
     let height = cx
         .update(|window, _| terminal::view::cell_size(window))
         .height;
-    let above = (height * 2.0 + px(BLOCK_PADDING * 2.0)) * block as f32 + height * row as f32;
+    let whole = height * 2.0 + px(BLOCK_PADDING * 2.0 + OUTPUT_GAP);
+    let gap = px(if row > 0 { OUTPUT_GAP } else { 0.0 });
+    let above = whole * block as f32 + height * row as f32 + gap;
     let first = cell(column, cx);
     point(first.x, first.y + above)
 }

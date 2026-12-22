@@ -61,7 +61,7 @@ fn the_next_block_pushes_it_out() {
     shell.count(30);
     shell.count(30);
     // The first block is 31 rows and its padding.
-    let height = 31.0 * ROW + 2.0 * BLOCK_PADDING;
+    let height = 31.0 * ROW + OUTPUT_GAP + 2.0 * BLOCK_PADDING;
     let pinned = pinned_at(&mut shell, 0, height - PINNED).unwrap();
     assert_eq!(pinned.top, 0.0);
     let pinned = pinned_at(&mut shell, 0, height - 10.0).unwrap();

@@ -4,7 +4,7 @@ use alacritty_terminal::event::EventListener;
 use alacritty_terminal::grid::Dimensions;
 
 use super::scroll::{self, Position, Scroll};
-use super::{BLOCK_PADDING, Block, BlockId, Screen};
+use super::{Block, BlockId, Screen};
 
 /// Which way to step from the selected block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,14 +28,16 @@ impl<L: EventListener> Screen<L> {
         {
             block.rewrap(columns);
         }
-        self.block(index).shown_rows() as f32 * self.row_height + 2.0 * BLOCK_PADDING
+        self.block(index).spacing().height(self.row_height)
     }
 
     fn lowest(&mut self) -> Position {
         let (id, row) = self.cleared_at;
         let index = self.index_of(id);
         let offset = if row > 0 && self.block(index).id == id {
-            BLOCK_PADDING + self.block(index).shown_at(row) as f32 * self.row_height
+            let block = self.block(index);
+            let row = block.shown_at(row);
+            block.spacing().top_of(row, self.row_height)
         } else {
             0.0
         };

@@ -36,7 +36,10 @@ pub(super) fn highlights<L: EventListener>(
         };
         (found, highlight)
     });
-    filter
+    let command = block.command_places().into_iter();
+    let command = command.map(|place| (place, Highlight::Command));
+    command
+        .chain(filter)
         .chain(found)
         .filter(|(found, _)| found.start.0 <= last && found.end.0 >= first)
         .collect()
@@ -45,6 +48,8 @@ pub(super) fn highlights<L: EventListener>(
 /// Why some text stands out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Highlight {
+    /// Typed by the user rather than drawn by the prompt.
+    Command,
     Filter,
     Found,
     Current,
@@ -105,6 +110,7 @@ impl<'a> Capture<'a> {
                 let (mut style, mut fill) = self.style(cell);
                 let highlight = marked.iter().rev().find(|(it, _)| it.contains(&column));
                 match highlight.map(|(_, highlight)| highlight) {
+                    Some(Highlight::Command) => style.bold = true,
                     Some(Highlight::Filter) => {
                         style.color = self.palette.ansi[3];
                         style.bold = true;

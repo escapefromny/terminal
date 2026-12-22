@@ -10,8 +10,9 @@ use gpui::{
 use super::{PADDING, TerminalView};
 use crate::frame::BlockFrame;
 use crate::mouse::{self, MouseAction};
+use crate::screen::BlockId;
 use crate::screen::selection::{Spot, Unit};
-use crate::screen::{BLOCK_PADDING, BlockId};
+use crate::screen::spacing::Spacing;
 
 /// Where a block was last drawn.
 #[derive(Clone, Copy, Debug)]
@@ -20,7 +21,7 @@ pub struct Placed {
     pub top: f32,
     pub height: f32,
     pub first_row: usize,
-    pub rows: usize,
+    pub spacing: Spacing,
 }
 
 impl From<&BlockFrame> for Placed {
@@ -30,7 +31,7 @@ impl From<&BlockFrame> for Placed {
             top: block.top,
             height: block.height,
             first_row: block.first_row,
-            rows: block.rows,
+            spacing: block.spacing,
         }
     }
 }
@@ -63,9 +64,9 @@ impl TerminalView {
         let pinned = self.pinned.as_ref().filter(|_| with_pinned).filter(above);
         let placed = pinned.or_else(|| self.placed.iter().find(above));
         let nearest = placed.unwrap_or(live);
-        let row_in = |block: &Placed| ((y - block.top - BLOCK_PADDING) / row_height).floor();
-        let shown = nearest.first_row
-            + (row_in(nearest).max(0.0) as usize).min(nearest.rows.saturating_sub(1));
+        let row_in = |block: &Placed| block.spacing.row_at(y - block.top, row_height);
+        let last = nearest.spacing.rows.saturating_sub(1);
+        let shown = nearest.first_row + row_in(nearest).unwrap_or(0).min(last);
 
         let screen = self.session.screen.lock();
         let block = screen.block_by_id(nearest.id);
@@ -80,9 +81,8 @@ impl TerminalView {
             .block_by_id(live.id)
             .is_some_and(|block| std::ptr::eq(block.grid, grid));
         // A filter may have moved the program's rows together.
-        let row = Some(row_in(live)).filter(|row| *row >= 0.0);
-        let row = row.zip(screen.block_by_id(live.id));
-        let row = row.map_or(-1, |(row, block)| block.row_at(row as usize) as i64);
+        let row = row_in(live).zip(screen.block_by_id(live.id));
+        let row = row.map_or(-1, |(row, block)| block.row_at(row) as i64);
         let line = row - grid.history_size() as i64;
         let program = (is_live && line >= 0 && pinned.is_none())
             .then(|| ((line as usize).min(grid.screen_lines() - 1), column));

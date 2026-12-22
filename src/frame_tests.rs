@@ -2,6 +2,7 @@ use alacritty_terminal::event::VoidListener;
 
 use super::*;
 use crate::feed::Feed;
+use crate::screen::BLOCK_PADDING;
 use crate::screen::selection::{Spot, Unit};
 use crate::session::GridSize;
 
@@ -204,7 +205,7 @@ fn a_full_screen_program_hides_the_blocks() {
     let mut screen = screen("\x1b]133;A\x07a\r\n\x1b]133;A\x07b\x1b[?1049h\x1b[Hx");
     let blocks = capture_all(&mut screen, true).blocks;
     assert_eq!(blocks.len(), 1);
-    assert_eq!((blocks[0].top, blocks[0].rows), (0.0, 4));
+    assert_eq!((blocks[0].top, blocks[0].spacing.rows), (0.0, 4));
     assert!(!blocks[0].divided);
     assert_eq!(text(&blocks[0])[0], (0, 0, "x"));
 }
@@ -255,7 +256,7 @@ fn a_pinned_command_is_captured_as_it_was_shown() {
     let pinned = frame.pinned.unwrap();
     assert_eq!(text(&pinned), [(0, 0, "$"), (0, 2, "seq")]);
     assert_eq!(pinned.spans[0].style.color, viewing.palette.ansi[1]);
-    assert_eq!((pinned.first_row, pinned.rows), (1, 1));
+    assert_eq!((pinned.first_row, pinned.spacing.rows), (1, 1));
     assert_eq!(
         (pinned.top, pinned.height),
         (0.0, ROW + 2.0 * BLOCK_PADDING)
@@ -317,4 +318,13 @@ fn what_was_searched_for_stands_out() {
         .collect();
     assert_eq!(fills, [(1, 1, palette.ansi[9]), (2, 1, palette.ansi[3])]);
     assert_eq!(frame.spans[2].style.color, palette.background);
+}
+
+#[test]
+fn commands_are_bold_and_prompts_are_not() {
+    let output = "\x1b]133;A\x07$ ls\r\n\x1b]133;C;cmdline_url=ls\x07out";
+    let frame = capture(output);
+    assert_eq!(text(&frame), [(0, 0, "$"), (0, 2, "ls"), (1, 0, "out")]);
+    let bold: Vec<_> = frame.spans.iter().map(|span| span.style.bold).collect();
+    assert_eq!(bold, [false, true, false]);
 }

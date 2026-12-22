@@ -61,12 +61,19 @@ pub struct GridLayout {
 }
 
 impl GridLayout {
-    /// The bounds of some cells in a block whose top is this far into the view.
-    fn cells(&self, top: f32, line: usize, column: usize, columns: usize) -> Bounds<Pixels> {
+    /// The bounds of some cells in a block.
+    fn cells(
+        &self,
+        block: &BlockFrame,
+        line: usize,
+        column: usize,
+        columns: usize,
+    ) -> Bounds<Pixels> {
+        let top = block.top + block.spacing.top_of(line, self.cell.height.into());
         Bounds::new(
             point(
                 self.bounds.left() + PADDING + self.cell.width * column as f32,
-                self.bounds.top() + px(top + BLOCK_PADDING) + self.cell.height * line as f32,
+                self.bounds.top() + px(top),
             ),
             size(self.cell.width * columns as f32, self.cell.height),
         )

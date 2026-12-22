@@ -8,13 +8,13 @@ use gpui::{
 use super::pointer::Placed;
 use super::tip::{shortcut, tip};
 use super::{FilterBlock, PADDING, TerminalView};
-use crate::screen::{BLOCK_PADDING, BlockId, rows};
+use crate::screen::{BlockId, rows};
 use crate::session::SessionScreen;
 
 const WIDTH: f32 = 22.0;
 const GAP: f32 = 4.0;
 /// Between the last button and the edge.
-const MARGIN: f32 = 6.0;
+const MARGIN: f32 = 12.0;
 
 impl TerminalView {
     /// How far down the view a number of buttons fit beside a block's command: on its first row in
@@ -29,11 +29,11 @@ impl TerminalView {
         let cell = layout.cell.map(f32::from);
         let block = screen.block_by_id(placed.id)?;
         let end = block.info.output_row.max(1).min(block.rows);
-        let end = end.min(placed.first_row + placed.rows);
+        let end = end.min(placed.first_row + placed.spacing.rows);
         let taken = count as f32 * (WIDTH + GAP) + MARGIN;
         let space = f32::from(layout.bounds.size.width - PADDING) - taken;
         (placed.first_row..end).find_map(|row| {
-            let top = placed.top + BLOCK_PADDING + (row - placed.first_row) as f32 * cell.height;
+            let top = placed.top + placed.spacing.top_of(row - placed.first_row, cell.height);
             let used = rows::length(block.grid, row) as f32 * cell.width;
             (top >= 0.0 && used <= space).then_some(top)
         })

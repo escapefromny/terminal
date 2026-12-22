@@ -9,7 +9,8 @@ use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::vte::ansi::{Color, CursorShape, NamedColor};
 
 use crate::palette::{Palette, Rgb};
-use crate::screen::{BLOCK_PADDING, BlockId, Screen};
+use crate::screen::spacing::Spacing;
+use crate::screen::{BlockId, Screen};
 
 mod builder;
 mod capture;
@@ -77,7 +78,7 @@ pub struct BlockFrame {
     pub height: f32,
     /// The row its lines count from, which is the first except in a pinned command.
     pub first_row: usize,
-    pub rows: usize,
+    pub spacing: Spacing,
     pub fills: Vec<Fill>,
     pub spans: Vec<Span>,
     pub cursor: Option<Cursor>,
@@ -135,9 +136,8 @@ impl Frame {
                     line: block.shown_at(cursor.line),
                     ..cursor
                 });
-            let row_at = |y: f32| ((y - top - BLOCK_PADDING) / viewing.row_height).max(0.0);
-            let visible = row_at(0.0) as usize
-                ..(row_at(viewing.height).ceil() as usize).min(block.shown_rows());
+            let spacing = block.spacing();
+            let visible = spacing.rows_between(-top, viewing.height - top, viewing.row_height);
 
             let capture = Capture::new(screen, viewing, cursor);
             let highlights = highlights(screen, block, visible.clone());
@@ -147,7 +147,7 @@ impl Frame {
                 top,
                 height,
                 first_row: 0,
-                rows: block.shown_rows(),
+                spacing,
                 fills,
                 spans,
                 cursor,

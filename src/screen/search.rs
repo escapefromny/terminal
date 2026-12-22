@@ -77,22 +77,38 @@ impl Line {
     }
 
     pub fn matches(&self, regex: &Regex) -> impl Iterator<Item = Match> {
-        let character = |byte: usize| {
-            let after = self.characters.partition_point(|it| it.0 <= byte);
-            self.characters[after - 1]
-        };
         regex
             .find_iter(&self.text)
             // An expression can match nothing at all, everywhere.
             .filter(|found| !found.is_empty())
-            .map(move |found| {
-                let (_, start, _) = character(found.start());
-                let (_, (row, column), width) = character(found.end() - 1);
-                Match {
-                    start,
-                    end: (row, column + width),
-                }
-            })
+            .map(|found| self.place(found.range()))
+    }
+
+    /// Finds text that ends the line, or is followed by a wide space.
+    pub fn find_before_blank(&self, wanted: &str) -> Option<Match> {
+        let mut found = self
+            .text
+            .match_indices(wanted)
+            .filter(|it| !it.1.is_empty());
+        let (start, _) = found.find(|(start, _)| {
+            let rest = &self.text[start + wanted.len()..];
+            rest.is_empty() || rest.starts_with("  ")
+        })?;
+        Some(self.place(start..start + wanted.len()))
+    }
+
+    /// Where some of the text came from, given its bytes. There must be some.
+    fn place(&self, bytes: Range<usize>) -> Match {
+        let character = |byte: usize| {
+            let after = self.characters.partition_point(|it| it.0 <= byte);
+            self.characters[after - 1]
+        };
+        let (_, start, _) = character(bytes.start);
+        let (_, (row, column), width) = character(bytes.end - 1);
+        Match {
+            start,
+            end: (row, column + width),
+        }
     }
 
     fn read(&mut self, grid: &Grid<Cell>, first: usize, end: usize) {

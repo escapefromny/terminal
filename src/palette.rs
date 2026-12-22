@@ -62,7 +62,7 @@ pub struct Palette {
 impl Palette {
     pub fn solarized_dark() -> Self {
         Self {
-            foreground: Rgb::hex(0x839496),
+            foreground: Rgb::hex(0xf8f8f2),
             background: Rgb::hex(0x002b36),
             cursor: Rgb::hex(0x93a1a1),
             selection: Rgb::hex(0x0f4b5a),

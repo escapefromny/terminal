@@ -56,7 +56,7 @@ actions!(
 );
 
 /// Space on either side of the grid.
-pub const PADDING: Pixels = px(8.0);
+pub const PADDING: Pixels = px(16.0);
 
 const DEFAULT_TITLE: &str = "Terminal";
 

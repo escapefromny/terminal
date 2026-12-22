@@ -38,7 +38,10 @@ fn only_matching_lines_and_the_command_are_left() {
         left(&mut shell, matching("3")),
         ["$ seq", "3", "13", "23", "30"]
     );
-    assert_eq!(shell.screen.height(0), 5.0 * ROW + 2.0 * BLOCK_PADDING);
+    assert_eq!(
+        shell.screen.height(0),
+        5.0 * ROW + OUTPUT_GAP + 2.0 * BLOCK_PADDING
+    );
     assert_eq!(shell.screen.filter_count(0), Some(4));
     assert_eq!(left(&mut shell, matching("nothing")), ["$ seq"]);
     assert_eq!(shell.screen.filter_count(0), Some(0));

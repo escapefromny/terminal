@@ -20,7 +20,7 @@ use gpui::{
     VisualTestContext, point, px,
 };
 use terminal::app::bind_keys;
-use terminal::screen::{BLOCK_PADDING, rows};
+use terminal::screen::{BLOCK_PADDING, OUTPUT_GAP, rows};
 use terminal::session::SessionOptions;
 use terminal::title_bar::{ButtonSource, MIN_GRAB_WIDTH};
 use terminal::view::TerminalView;
