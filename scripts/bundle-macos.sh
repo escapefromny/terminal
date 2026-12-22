@@ -9,7 +9,9 @@ app=target/bundle/TerminalDev.app
 
 "$cargo" build --release
 mkdir -p "$app/Contents/MacOS"
-cp target/release/terminal "$app/Contents/MacOS/terminal"
+# Swapped in by rename: macOS kills a running app whose binary is overwritten in place.
+cp target/release/terminal "$app/Contents/MacOS/terminal.new"
+mv -f "$app/Contents/MacOS/terminal.new" "$app/Contents/MacOS/terminal"
 cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

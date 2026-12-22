@@ -11,5 +11,6 @@ mod pty_loop;
 pub mod session;
 pub mod tabs;
 mod text_input;
+pub mod title_bar;
 pub mod view;
 pub mod workspace;

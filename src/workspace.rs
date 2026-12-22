@@ -3,15 +3,18 @@
 use std::sync::Arc;
 
 use gpui::{
-    Action, Context, Entity, Hsla, IntoElement, MouseButton, ParentElement, Pixels, PromptLevel,
-    Render, Styled, Subscription, Window, actions, div, prelude::*, px, size,
+    Action, Context, Entity, Hsla, IntoElement, MouseMoveEvent, ParentElement, PromptLevel, Render,
+    Styled, Subscription, Window, actions, div, prelude::*, size,
 };
 
 use crate::element::{cell_size, grid_size};
 use crate::palette::Palette;
 use crate::session::{GridSize, SessionOptions};
 use crate::tabs::TabList;
+use crate::title_bar::{self, ButtonSource, WindowDrag};
 use crate::view::{PADDING, TerminalEvent, TerminalView};
+
+mod tab_bar;
 
 actions!(
     workspace,
@@ -23,9 +26,6 @@ actions!(
 #[action(namespace = workspace, no_json)]
 pub struct SelectTab(pub usize);
 
-const TAB_BAR_HEIGHT: Pixels = px(34.0);
-const TAB_MAX_WIDTH: Pixels = px(220.0);
-
 struct Tab {
     view: Entity<TerminalView>,
     _events: Subscription,
@@ -35,16 +35,27 @@ pub struct Workspace {
     tabs: TabList<Tab>,
     palette: Arc<Palette>,
     options: SessionOptions,
+    button_source: ButtonSource,
+    drag: WindowDrag,
 }
 
 impl Workspace {
     /// Opens with one tab. `options` applies to every tab opened here.
-    pub fn new(options: SessionOptions, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        options: SessionOptions,
+        button_source: ButtonSource,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut workspace = Self {
             tabs: TabList::default(),
             palette: Arc::new(Palette::solarized_dark()),
             options,
+            button_source,
+            drag: WindowDrag::default(),
         };
+        cx.observe_button_layout_changed(window, |_, _, cx| cx.notify())
+            .detach();
         workspace.open_tab(window, cx);
         workspace
     }
@@ -94,7 +105,7 @@ impl Workspace {
         let viewport = window.viewport_size();
         let area = size(
             viewport.width - PADDING * 2.0,
-            viewport.height - TAB_BAR_HEIGHT - PADDING * 2.0,
+            viewport.height - title_bar::HEIGHT - PADDING * 2.0,
         );
         grid_size(area, cell_size(window))
     }
@@ -146,101 +157,10 @@ impl Workspace {
             }
         }
     }
-
-    fn render_tab(&self, index: usize, tab: &Tab, cx: &mut Context<Self>) -> impl IntoElement {
-        let active = index == self.tabs.active_index();
-        let color = |rgb| Hsla::from(rgb);
-        let (background, text) = if active {
-            (self.palette.background, self.palette.ansi[14])
-        } else {
-            (self.palette.bar, self.palette.muted)
-        };
-        let group = format!("tab-{index}");
-
-        div()
-            .id(("tab", index))
-            .debug_selector(|| format!("tab-{index}"))
-            .group(group.clone())
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .max_w(TAB_MAX_WIDTH)
-            .h_full()
-            .items_center()
-            .gap_1()
-            .pl_3()
-            .pr_1()
-            .bg(color(background))
-            .text_color(color(text))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |workspace, _, window, cx| {
-                    // Otherwise the click's default handling takes focus from the terminal.
-                    window.prevent_default();
-                    workspace.select_tab(index, window, cx);
-                }),
-            )
-            .on_mouse_down(
-                MouseButton::Middle,
-                cx.listener(move |workspace, _, window, cx| {
-                    workspace.close_tab(index, window, cx);
-                }),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(tab.view.read(cx).title()),
-            )
-            .child(
-                self.bar_button(("close-tab", index), "×")
-                    .debug_selector(|| format!("close-tab-{index}"))
-                    .when(!active, |button| {
-                        button
-                            .invisible()
-                            .group_hover(group, |style| style.visible())
-                    })
-                    .on_click(cx.listener(move |workspace, _, window, cx| {
-                        workspace.close_tab(index, window, cx);
-                    })),
-            )
-    }
-
-    fn bar_button(
-        &self,
-        id: impl Into<gpui::ElementId>,
-        label: &'static str,
-    ) -> gpui::Stateful<gpui::Div> {
-        let hover = Hsla::from(self.palette.selection);
-        div()
-            .id(id)
-            .flex()
-            .flex_none()
-            .size(px(20.0))
-            .items_center()
-            .justify_center()
-            .rounded_sm()
-            .text_color(Hsla::from(self.palette.muted))
-            .hover(move |style| style.bg(hover))
-            // Keep a press here from also selecting the tab underneath.
-            .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                window.prevent_default();
-                cx.stop_propagation();
-            })
-            .child(label)
-    }
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tabs: Vec<_> = self
-            .tabs
-            .iter()
-            .enumerate()
-            .map(|(index, tab)| self.render_tab(index, tab, cx).into_any_element())
-            .collect();
-
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .key_context("Workspace")
             .size_full()
@@ -268,25 +188,13 @@ impl Render for Workspace {
             .on_action(cx.listener(|workspace, tab: &SelectTab, window, cx| {
                 workspace.select_tab(tab.0, window, cx);
             }))
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .h(TAB_BAR_HEIGHT)
-                    .bg(Hsla::from(self.palette.bar))
-                    .text_size(px(12.0))
-                    .children(tabs)
-                    .child(
-                        div().px_1().child(
-                            self.bar_button("new-tab", "+")
-                                .debug_selector(|| "new-tab".into())
-                                .on_click(cx.listener(|workspace, _, window, cx| {
-                                    workspace.open_tab(window, cx);
-                                })),
-                        ),
-                    ),
-            )
+            // Watched from here because a quick drag can leave the bar before it counts as one.
+            .on_mouse_move(cx.listener(|workspace, event: &MouseMoveEvent, window, _| {
+                if workspace.drag.moved(event.position, event.pressed_button) {
+                    window.start_window_move();
+                }
+            }))
+            .child(self.render_tab_bar(window, cx))
             .child(
                 div()
                     .flex_1()

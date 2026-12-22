@@ -3,11 +3,12 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    ClipboardItem, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext,
+    ClipboardItem, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualContext,
     VisualTestContext, point, px,
 };
 use terminal::app::bind_keys;
 use terminal::session::SessionOptions;
+use terminal::title_bar::{ButtonSource, MIN_GRAB_WIDTH};
 use terminal::view::TerminalView;
 use terminal::workspace::{CloseTab, NewTab, NextTab, PreviousTab, SelectTab, Workspace};
 
@@ -18,13 +19,22 @@ fn open<'a>(
     script: &str,
     cx: &'a mut TestAppContext,
 ) -> (Entity<Workspace>, &'a mut VisualTestContext) {
+    open_with(script, ButtonSource::NATIVE, cx)
+}
+
+fn open_with<'a>(
+    script: &str,
+    buttons: ButtonSource,
+    cx: &'a mut TestAppContext,
+) -> (Entity<Workspace>, &'a mut VisualTestContext) {
     cx.executor().allow_parking();
     cx.update(bind_keys);
     let options = SessionOptions {
         command: Some(("/bin/sh".into(), vec!["-c".into(), script.into()])),
         working_directory: Some("/".into()),
     };
-    let (workspace, cx) = cx.add_window_view(|window, cx| Workspace::new(options, window, cx));
+    let (workspace, cx) =
+        cx.add_window_view(|window, cx| Workspace::new(options, buttons, window, cx));
     cx.run_until_parked();
     (workspace, cx)
 }
@@ -253,4 +263,51 @@ fn resizing_the_window_resizes_the_shell(cx: &mut TestAppContext) {
     // A new tab starts at the size it will be drawn at.
     cx.dispatch_action(NewTab);
     assert_eq!(grid(cx), small);
+}
+
+#[gpui::test]
+fn there_is_always_room_to_grab_the_window(cx: &mut TestAppContext) {
+    let (workspace, cx) = open("sleep 60", cx);
+    cx.simulate_resize(gpui::size(px(500.0), px(350.0)));
+    for _ in 0..12 {
+        cx.dispatch_action(NewTab);
+    }
+    assert_eq!(state(&workspace, cx).0, 13);
+    let grab = cx.debug_bounds("grab-end").unwrap();
+    assert!(grab.size.width >= MIN_GRAB_WIDTH, "{grab:?}");
+    assert!(grab.right() <= px(500.0), "{grab:?}");
+    let new_tab = cx.debug_bounds("new-tab").unwrap();
+    assert!(new_tab.right() <= grab.left(), "{new_tab:?} {grab:?}");
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn tabs_start_after_the_mac_buttons(cx: &mut TestAppContext) {
+    let (_, cx) = open("sleep 60", cx);
+    assert_eq!(cx.debug_bounds("tab-0").unwrap().left(), px(80.0));
+    cx.update(|window, _| window.toggle_fullscreen());
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert_eq!(cx.debug_bounds("tab-0").unwrap().left(), px(0.0));
+}
+
+#[gpui::test]
+fn drawn_buttons_sit_in_the_bar_and_close_the_window(cx: &mut TestAppContext) {
+    let (_, cx) = open_with("sleep 60", ButtonSource::Drawn, cx);
+    // A desktop that draws its own title bar gets no second set of buttons.
+    assert!(cx.debug_bounds("window-close").is_none());
+
+    let handle = cx.window_handle();
+    let tiling = gpui::Tiling::default();
+    cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling });
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let grab = cx.debug_bounds("grab-end").unwrap();
+    let close = cx.debug_bounds("window-close").unwrap();
+    let minimize = cx.debug_bounds("window-minimize").unwrap();
+    assert!(grab.right() <= minimize.left() && minimize.right() <= close.left());
+
+    cx.simulate_click(close.center(), Modifiers::default());
+    cx.run_until_parked();
+    assert!(cx.cx.windows().is_empty());
 }

@@ -2,10 +2,11 @@
 
 use gpui::{
     App, Bounds, KeyBinding, Menu, MenuItem, OsAction, TitlebarOptions, WindowBounds,
-    WindowOptions, actions, prelude::*, px, size,
+    WindowDecorations, WindowOptions, actions, prelude::*, px, size,
 };
 
 use crate::session::SessionOptions;
+use crate::title_bar::{self, ButtonSource};
 use crate::view::{Copy, Paste, ScrollPageDown, ScrollPageUp, ScrollToBottom, ScrollToTop};
 use crate::workspace::{
     CloseTab, NewTab, NextTab, PreviousTab, SelectLastTab, SelectTab, Workspace,
@@ -40,8 +41,12 @@ fn open_window(cx: &mut App) {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
                 title: Some(APP_NAME.into()),
-                ..TitlebarOptions::default()
+                appears_transparent: true,
+                traffic_light_position: Some(title_bar::system_button_position()),
             }),
+            // The tab bar is the title bar, and moves the window itself.
+            app_owns_titlebar_drag: true,
+            window_decorations: Some(WindowDecorations::Client),
             app_id: Some(APP_ID.into()),
             window_min_size: Some(size(px(320.0), px(200.0))),
             ..WindowOptions::default()
@@ -51,7 +56,7 @@ fn open_window(cx: &mut App) {
                 command: None,
                 working_directory: std::env::home_dir(),
             };
-            cx.new(|cx| Workspace::new(options, window, cx))
+            cx.new(|cx| Workspace::new(options, ButtonSource::NATIVE, window, cx))
         },
     );
     cx.spawn(async move |cx| {
