@@ -23,7 +23,7 @@ actions!(app, [Quit]);
 
 const APP_NAME: &str = "Terminal";
 /// Desktops group windows by this, and cabbie will match it to treat us as a terminal.
-pub const APP_ID: &str = "com.bsneed.terminal";
+pub const APP_ID: &str = "org.escapefromny.Terminal";
 
 pub fn run() {
     gpui_platform::application().run(|cx: &mut App| {

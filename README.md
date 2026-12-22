@@ -1,10 +1,11 @@
 # terminal
 
 A terminal built on [gpui](https://gpui.rs) and `alacritty_terminal`, with a block for each
-command. The name is a placeholder.
+command. Part of EscapeFromNY, as `org.escapefromny.Terminal`.
 
     cargo run --release          # run it
-    scripts/bundle-macos.sh      # build target/bundle/TerminalDev.app
+    scripts/bundle-macos.sh      # build target/bundle/Terminal.app
+    scripts/install-linux.sh     # install for this user, with a launcher and icon
     cargo test                   # includes real shells on real PTYs
 
 ## Blocks
@@ -87,3 +88,8 @@ Off the Mac, Ctrl-V pastes too, except in full-screen programs, which get it the
 | `app.rs` | Shortcuts, menus, the window |
 
 No Tokio: each session has one thread, and it reaches the UI through a channel.
+
+## Icon
+
+`assets/icon` has every size, drawn to each system's margins. 32 pixels and below are a simpler
+drawing with only the prompt, since the city doesn't survive that small.
