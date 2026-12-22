@@ -25,6 +25,13 @@ terminal. Full-screen programs get the whole pane.
 | Cmd-Option-C | Ctrl-Alt-O | Copy only its output |
 | Escape | Escape | Let go |
 
+## Ctrl-C
+
+Ctrl-C copies if text or a block is selected, and lets go of it, so a second press interrupts.
+With nothing selected it interrupts at once. Holding it for half a second always interrupts.
+
+Off the Mac, Ctrl-V pastes too, except in full-screen programs, which get it themselves.
+
 ## Layout
 
 | File | Job |
@@ -35,7 +42,7 @@ terminal. Full-screen programs get the whole pane.
 | `session.rs`, `shell_integration.rs` | Start a shell and pass its events to the UI |
 | `frame.rs`, `frame/` | Turn what is in view into rectangles and text spans, testable without a window |
 | `element.rs`, `element/`, `glyphs.rs` | Paint a frame |
-| `view.rs`, `view/pointer.rs` | Keyboard, clipboard, mouse |
+| `view.rs`, `view/` | Keyboard, clipboard, mouse, Ctrl-C |
 | `keys.rs`, `mouse.rs` | Input to escape sequences |
 | `workspace.rs`, `workspace/`, `tabs.rs` | The window: its tab bar and which tab shows |
 | `tab_drag.rs` | Sideways on a tab reorders it; any other drag in the bar moves the window |

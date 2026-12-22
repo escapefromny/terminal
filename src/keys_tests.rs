@@ -137,3 +137,22 @@ fn bracketed_paste_cannot_be_escaped() {
     let paste = encode_paste("a\nb\x1b[201~rm -rf", TermMode::BRACKETED_PASTE);
     assert_eq!(paste, b"\x1b[200~a\nb[201~rm -rf\x1b[201~");
 }
+
+#[test]
+fn control_c_is_exactly_that() {
+    let is = |keys| is_control_c(&Keystroke::parse(keys).unwrap());
+    assert!(is("ctrl-c"));
+    for keys in ["c", "ctrl-shift-c", "ctrl-alt-c", "cmd-c", "ctrl-x"] {
+        assert!(!is(keys), "{keys}");
+    }
+}
+
+#[test]
+fn control_v_pastes_where_nothing_else_needs_it() {
+    let is =
+        |keys, full_screen, style| is_paste(&Keystroke::parse(keys).unwrap(), full_screen, style);
+    assert!(is("ctrl-v", false, KeyStyle::Pc));
+    assert!(!is("ctrl-v", true, KeyStyle::Pc));
+    assert!(!is("ctrl-v", false, KeyStyle::Mac));
+    assert!(!is("ctrl-shift-v", false, KeyStyle::Pc));
+}

@@ -97,3 +97,12 @@ fn the_keyboard_steps_through_blocks(cx: &mut TestAppContext) {
     cx.simulate_input("x");
     assert_eq!(selected(&workspace, cx), None);
 }
+
+#[gpui::test]
+fn control_c_copies_a_selected_block(cx: &mut TestAppContext) {
+    let (workspace, cx) = open_blocks(cx);
+    cx.dispatch_action(SelectOlderBlock);
+    cx.simulate_keystrokes("ctrl-c");
+    assert_eq!(clipboard(cx).as_deref(), Some("two\nsecond"));
+    assert_eq!(selected(&workspace, cx), None);
+}

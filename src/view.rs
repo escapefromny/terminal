@@ -14,12 +14,15 @@ use crate::element::{GridLayout, TerminalElement, grid_in};
 use crate::frame::{Frame, Viewing};
 use crate::keys::{self, KeyStyle};
 use crate::palette::Palette;
+use crate::screen::BlockId;
 use crate::screen::viewing::Step;
-use crate::screen::{Block, BlockId};
 use crate::session::{GridSize, Session, SessionEvent, SessionOptions, SessionScreen};
 
+mod clipboard;
+mod control_c;
 mod pointer;
 
+pub use control_c::HOLD;
 use pointer::Placed;
 
 actions!(
@@ -68,6 +71,7 @@ pub struct TerminalView {
     reported_cell: Option<(usize, usize)>,
     /// What the program was last told about focus.
     reported_focus: bool,
+    held_c: Option<control_c::Held>,
     _events: Task<()>,
 }
 
@@ -113,6 +117,7 @@ impl TerminalView {
             scroll_remainder: 0.0,
             reported_cell: None,
             reported_focus: false,
+            held_c: None,
             _events: task,
         }
     }
@@ -199,7 +204,17 @@ impl TerminalView {
         }
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.control_c(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        let full_screen = self.session.screen.lock().is_full_screen();
+        if keys::is_paste(&event.keystroke, full_screen, KeyStyle::NATIVE) {
+            self.paste(&Paste, window, cx);
+            cx.stop_propagation();
+            return;
+        }
         let plain_escape = event.keystroke.key == "escape" && !event.keystroke.modifiers.modified();
         if plain_escape && self.session.screen.lock().deselect() {
             cx.notify();
@@ -209,30 +224,6 @@ impl TerminalView {
         if let Some(bytes) = keys::encode(&event.keystroke, self.mode(), KeyStyle::NATIVE) {
             self.type_bytes(bytes, cx);
             cx.stop_propagation();
-        }
-    }
-
-    fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
-        let text = self.session.screen.lock().selected_text();
-        match text {
-            Some(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
-            None => self.copy_block(|block| Some(block.text()), cx),
-        }
-    }
-
-    fn paste(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
-        let text = cx.read_from_clipboard().and_then(|item| item.text());
-        if let Some(text) = text.filter(|text| !text.is_empty()) {
-            self.type_bytes(keys::encode_paste(&text, self.mode()), cx);
-        }
-    }
-
-    fn copy_block(&self, text: impl Fn(Block) -> Option<String>, cx: &mut Context<Self>) {
-        let screen = self.session.screen.lock();
-        let text = screen.selected_block().and_then(text);
-        drop(screen);
-        if let Some(text) = text.filter(|text| !text.is_empty()) {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
     }
 
@@ -267,7 +258,9 @@ impl Render for TerminalView {
             .key_context("Terminal")
             .track_focus(&self.focus_handle)
             .size_full()
-            .on_action(cx.listener(Self::copy))
+            .on_action(cx.listener(|view, _: &Copy, _, cx| {
+                view.copy_selection(cx);
+            }))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(|view, _: &CopyCommand, _, cx| {
                 view.copy_block(|block| block.info.command.clone(), cx);
@@ -294,6 +287,7 @@ impl Render for TerminalView {
                 view.with_screen(|screen| screen.step_block(Step::Newer), cx);
             }))
             .on_key_down(cx.listener(Self::key_down))
+            .on_key_up(cx.listener(Self::key_up))
             .child(TerminalElement::new(cx.entity()))
     }
 }

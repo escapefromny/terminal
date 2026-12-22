@@ -173,6 +173,21 @@ fn with_alt_prefix(bytes: &[u8], alt: bool) -> Vec<u8> {
     result
 }
 
+/// Whether a key is Ctrl and one letter, with nothing else held.
+fn is_control(keystroke: &Keystroke, letter: &str) -> bool {
+    keystroke.key == letter && keystroke.modifiers == Modifiers::control()
+}
+
+pub fn is_control_c(keystroke: &Keystroke) -> bool {
+    is_control(keystroke, "c")
+}
+
+/// Whether a key is Ctrl-V meaning paste. The Mac has Cmd-V for that, and full-screen programs
+/// have their own uses for Ctrl-V, such as selecting columns in vim.
+pub fn is_paste(keystroke: &Keystroke, full_screen: bool, style: KeyStyle) -> bool {
+    style == KeyStyle::Pc && !full_screen && is_control(keystroke, "v")
+}
+
 /// Prepares pasted text for the program that will receive it.
 pub fn encode_paste(text: &str, mode: TermMode) -> Vec<u8> {
     if mode.contains(TermMode::BRACKETED_PASTE) {
