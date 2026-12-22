@@ -23,9 +23,13 @@ impl Workspace {
         let ends = Ends::current(self.button_source, window, cx);
         let corners = WindowFrame::of(window).corners();
         let active = window.is_window_active();
+        let hoverable = title_bar::mouse_is_inside(window);
         let idle = Hsla::from(self.palette.selection);
-        let window_buttons =
-            |side: &[_]| title_bar::buttons(side, active, idle, |window, _| window.remove_window());
+        let window_buttons = |side: &[_]| {
+            title_bar::buttons(side, active, hoverable, idle, |window, _| {
+                window.remove_window()
+            })
+        };
         let tabs = self.render_tabs(window, cx);
         let hidden = self.strip().hidden();
         let strip_bounds = self.strip_bounds.clone();
@@ -87,14 +91,16 @@ impl Workspace {
                             .track_scroll(&self.strip_scroll)
                             .children(tabs),
                     )
-                    .when(hidden.left, |strip| strip.child(self.arrow(End::Left, cx)))
+                    .when(hidden.left, |strip| {
+                        strip.child(self.arrow(End::Left, hoverable, cx))
+                    })
                     .when(hidden.right, |strip| {
-                        strip.child(self.arrow(End::Right, cx))
+                        strip.child(self.arrow(End::Right, hoverable, cx))
                     }),
             )
             .child(
                 div().flex_none().px_1().child(
-                    self.bar_button("new-tab", "+")
+                    self.bar_button("new-tab", "+", hoverable)
                         .debug_selector(|| "new-tab".into())
                         .on_click(cx.listener(|workspace, _, window, cx| {
                             workspace.open_tab(window, cx);
@@ -115,13 +121,14 @@ impl Workspace {
     fn render_tabs(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let strip = self.strip();
         let now = Instant::now();
+        let hoverable = title_bar::mouse_is_inside(window);
         let floating = self.drag.floating(strip);
         let mut on_top = None;
         let mut sliding = false;
         let mut tabs = Vec::with_capacity(self.tabs.len() + 1);
 
         for (index, tab) in self.tabs.iter().enumerate() {
-            let element = self.render_tab(index, tab, cx);
+            let element = self.render_tab(index, tab, hoverable, cx);
             if let Some((_, left)) = floating.filter(|(id, _)| *id == tab.view.entity_id()) {
                 tabs.push(slot().into_any_element());
                 on_top = Some(element.absolute().h_full().left(left).w(strip.tab_width));
@@ -144,7 +151,13 @@ impl Workspace {
         tabs
     }
 
-    fn render_tab(&self, index: usize, tab: &Tab, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn render_tab(
+        &self,
+        index: usize,
+        tab: &Tab,
+        hoverable: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let active = index == self.tabs.active_index();
         let (background, text) = if active {
             (self.palette.background, self.palette.ansi[14])
@@ -160,7 +173,7 @@ impl Workspace {
         div()
             .id(("tab", id))
             .debug_selector(|| format!("tab-{index}"))
-            .group(group.clone())
+            .when(hoverable, |tab| tab.group(group.clone()))
             .flex()
             .items_center()
             .gap_1()
@@ -186,7 +199,7 @@ impl Workspace {
             )
             .child(div().flex_1().min_w_0().truncate().child(label))
             .child(
-                self.bar_button(("close-tab", id), "×")
+                self.bar_button(("close-tab", id), "×", hoverable)
                     .debug_selector(|| format!("close-tab-{index}"))
                     .when(!active, |button| {
                         button
@@ -212,7 +225,7 @@ impl Workspace {
     }
 
     /// Marks an end of the strip that has more tabs, and pages toward them.
-    fn arrow(&self, end: End, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn arrow(&self, end: End, hoverable: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let bar = Hsla::from(self.palette.bar);
         let (name, symbol, angle) = match end {
             End::Left => ("more-left", "‹", 90.0),
@@ -241,7 +254,9 @@ impl Workspace {
             ))
             .text_size(px(16.0))
             .text_color(Hsla::from(self.palette.muted))
-            .hover(move |style| style.text_color(hover))
+            .when(hoverable, |arrow| {
+                arrow.hover(move |style| style.text_color(hover))
+            })
             // Block the tab underneath, but let the wheel through to the strip.
             .block_mouse_except_scroll()
             .on_mouse_down(MouseButton::Left, |_, window, cx| {
@@ -255,7 +270,12 @@ impl Workspace {
             .child(symbol)
     }
 
-    fn bar_button(&self, id: impl Into<ElementId>, label: &'static str) -> Stateful<Div> {
+    fn bar_button(
+        &self,
+        id: impl Into<ElementId>,
+        label: &'static str,
+        hoverable: bool,
+    ) -> Stateful<Div> {
         let hover = Hsla::from(self.palette.selection);
         div()
             .id(id)
@@ -266,7 +286,9 @@ impl Workspace {
             .justify_center()
             .rounded_sm()
             .text_color(Hsla::from(self.palette.muted))
-            .hover(move |style| style.bg(hover))
+            .when(hoverable, |button| {
+                button.hover(move |style| style.bg(hover))
+            })
             // Keep a press here from also selecting the tab underneath or dragging the window.
             .on_mouse_down(MouseButton::Left, |_, window, cx| {
                 window.prevent_default();

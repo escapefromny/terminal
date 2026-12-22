@@ -110,11 +110,19 @@ pub fn double_click(window: &Window) {
     }
 }
 
+/// Whether hovering means anything. gpui goes on hovering whatever is under the last place it saw
+/// the mouse, which after the mouse has left can be a button. The Mac draws its own buttons and
+/// can't tell us.
+pub fn mouse_is_inside(window: &Window) -> bool {
+    cfg!(target_os = "macos") || window.is_window_hovered()
+}
+
 /// Draws one side's buttons. `close` runs instead of closing the window directly, so the caller
 /// decides what closing means.
 pub fn buttons(
     buttons: &[WindowButton],
     active: bool,
+    hoverable: bool,
     idle: Hsla,
     close: impl Fn(&mut Window, &mut App) + Clone + 'static,
 ) -> Option<AnyElement> {
@@ -164,7 +172,7 @@ pub fn buttons(
         .collect();
     Some(
         div()
-            .group(GROUP)
+            .when(hoverable, |side| side.group(GROUP))
             .flex()
             .flex_none()
             .h_full()
