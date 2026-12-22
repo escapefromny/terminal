@@ -42,6 +42,7 @@ fn open_with<'a>(
     buttons: ButtonSource,
     cx: &'a mut TestAppContext,
 ) -> (Entity<Workspace>, &'a mut VisualTestContext) {
+    allow_many_shells();
     cx.executor().allow_parking();
     cx.update(bind_keys);
     let options = SessionOptions {
@@ -53,6 +54,16 @@ fn open_with<'a>(
         cx.add_window_view(|window, cx| Workspace::new(options, buttons, window, cx));
     cx.run_until_parked();
     (workspace, cx)
+}
+
+/// Test windows are never dropped, so shells add up until every test is done. Together they need more
+/// files than Linux lets a process open unless it asks.
+fn allow_many_shells() {
+    use rustix::process::{Resource, getrlimit, setrlimit};
+    let mut limit = getrlimit(Resource::Nofile);
+    limit.current = limit.maximum.or(limit.current).map(|most| most.min(8192));
+    // Where this isn't allowed the usual limit may do.
+    let _ = setrlimit(Resource::Nofile, limit);
 }
 
 fn active(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Entity<TerminalView> {
