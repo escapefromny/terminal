@@ -1,8 +1,9 @@
 //! Editing the line at the prompt as in any text field, with the shell doing the work.
 
-use gpui::{Context, KeyDownEvent, Window};
+use gpui::{Context, KeyDownEvent, Keystroke, Window};
 
 use super::{Cut, SelectInput, TerminalView};
+use crate::screen::extend::Reach;
 use crate::screen::selection::Spot;
 
 impl TerminalView {
@@ -40,6 +41,26 @@ impl TerminalView {
         is_ours
     }
 
+    /// Handles a key that selects text, returning whether it was one. At a prompt they never go to
+    /// the shell, which takes most of them for text.
+    pub(super) fn select_by_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
+        let Some((reach, forward)) = selecting(&event.keystroke) else {
+            return false;
+        };
+        let keys = {
+            let mut screen = self.session.screen.lock();
+            let Some(keys) = screen.extend_input(reach, forward) else {
+                return false;
+            };
+            keys
+        };
+        // Not as typed text, which would let go of the selection.
+        self.session.write(keys);
+        self.restart_blink();
+        cx.notify();
+        true
+    }
+
     /// Puts the cursor where the prompt was clicked, returning whether it was.
     pub(super) fn click_input(&mut self, spot: Spot, cx: &mut Context<Self>) -> bool {
         let keys = self.session.screen.lock().move_cursor(spot);
@@ -57,5 +78,28 @@ impl TerminalView {
 
     pub(super) fn select_input(&mut self, _: &SelectInput, _: &mut Window, cx: &mut Context<Self>) {
         self.with_screen(|screen| _ = screen.select_input(), cx);
+    }
+}
+
+/// How far a key moves the end of the selection, and whether that is forward.
+fn selecting(keystroke: &Keystroke) -> Option<(Reach, bool)> {
+    let modifiers = keystroke.modifiers;
+    let (word, line) = if cfg!(target_os = "macos") {
+        (modifiers.alt, modifiers.platform)
+    } else {
+        (modifiers.control, false)
+    };
+    let sideways = match (word, line) {
+        (_, true) => Reach::End,
+        (true, false) => Reach::Word,
+        (false, false) => Reach::Character,
+    };
+    match keystroke.key.as_str() {
+        _ if !modifiers.shift => None,
+        "left" => Some((sideways, false)),
+        "right" => Some((sideways, true)),
+        "up" => Some((Reach::End, false)),
+        "down" => Some((Reach::End, true)),
+        _ => None,
     }
 }

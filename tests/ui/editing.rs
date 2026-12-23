@@ -102,3 +102,36 @@ fn an_arrow_lets_go_at_that_end(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("left");
     keys.wait(&"^[[D".repeat(5), cx);
 }
+
+#[gpui::test]
+fn shift_selects_from_the_keyboard(cx: &mut TestAppContext) {
+    let (workspace, keys, cx) = open_line("shift", cx);
+    let selected = |cx: &mut VisualTestContext| {
+        active(&workspace, cx).read_with(cx, |view, _| view.session().screen.lock().selected_text())
+    };
+    cx.simulate_keystrokes("shift-left shift-left");
+    assert_eq!(selected(cx).as_deref(), Some("ld"));
+    keys.wait("^[[D^[[D", cx);
+    cx.simulate_keystrokes("shift-up");
+    assert_eq!(selected(cx).as_deref(), Some("hello world"));
+    cx.simulate_keystrokes("shift-down");
+    assert_eq!(selected(cx), None);
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "alt-shift-left"
+    } else {
+        "ctrl-shift-left"
+    });
+    assert_eq!(selected(cx).as_deref(), Some("world"));
+    cx.simulate_input("you");
+    assert_eq!(selected(cx), None);
+    let moves = "^[[D".repeat(11) + &"^[[C".repeat(11) + &"^[[D".repeat(5);
+    keys.wait(&(moves + &"^[[C".repeat(5) + &"^?".repeat(5) + "you"), cx);
+}
+
+#[gpui::test]
+fn shift_at_the_ends_of_the_line_types_nothing(cx: &mut TestAppContext) {
+    let (_, keys, cx) = open_line("shift-end", cx);
+    cx.simulate_keystrokes("shift-right shift-right shift-down");
+    cx.simulate_input("x");
+    keys.wait("x", cx);
+}

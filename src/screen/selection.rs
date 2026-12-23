@@ -25,6 +25,13 @@ pub struct Spot {
     pub right_half: bool,
 }
 
+impl Spot {
+    /// The gap between cells that this is closest to.
+    pub(super) fn place(self) -> Place {
+        (self.row, self.column + usize::from(self.right_half))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Selection {
     pub unit: Unit,
@@ -71,12 +78,14 @@ impl<L: EventListener> Screen<L> {
             anchor: at,
             head: at,
         });
+        self.cursor_at_head = false;
         self.selected_block = None;
     }
 
     pub fn extend_selection(&mut self, to: Spot) {
         if let Some(selection) = &mut self.selection {
             selection.head = to;
+            self.cursor_at_head = false;
         }
     }
 

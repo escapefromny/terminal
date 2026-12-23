@@ -50,6 +50,9 @@ always. We send it the arrow keys and backspaces that do the same.
 |---|---|---|
 | Cmd-A | Ctrl-Shift-A | Select all that is typed, as a triple click does |
 | Cmd-X | Ctrl-Shift-X | Cut |
+| Shift-Left, Shift-Right | Shift-Left, Shift-Right | Select more or less |
+| Option-Shift-Left, -Right | Ctrl-Shift-Left, -Right | The same by words |
+| Shift-Up, Shift-Down | Shift-Up, Shift-Down | Select to the start or end, as Cmd-Shift-Left and -Right do on the Mac |
 
 This needs a shell that marks where its prompt ends (OSC 133;B). Ours has zsh do so.
 

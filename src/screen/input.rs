@@ -22,7 +22,7 @@ const APART: usize = 2;
 impl<L: EventListener> Screen<L> {
     /// The text at the prompt, from its first cell up to but not including its last place. `None`
     /// if there is no prompt, or the shell doesn't say where it ends.
-    fn input(&self) -> Option<(Place, Place)> {
+    pub(super) fn input(&self) -> Option<(Place, Place)> {
         if !self.at_prompt || self.is_full_screen() || self.live_filter.is_some() {
             return None;
         }
@@ -43,6 +43,12 @@ impl<L: EventListener> Screen<L> {
         }
         // Spaces at the end look like nothing, but the cursor can be past them.
         Some((start, (last, end).max(cursor)))
+    }
+
+    /// Where the cursor is, or will be once the shell has caught up.
+    pub(super) fn cursor_place(&self) -> Place {
+        let head = self.selection.filter(|_| self.cursor_at_head);
+        head.map_or_else(|| self.cursor(), |selection| selection.head.place())
     }
 
     fn cursor(&self) -> Place {
@@ -74,40 +80,42 @@ impl<L: EventListener> Screen<L> {
         end
     }
 
-    /// How many characters there are between two places in the text.
-    fn characters(&self, from: Place, to: Place) -> usize {
+    /// Each character between two places, and where it is.
+    pub(super) fn text_at(&self, start: Place, end: Place) -> Vec<(Place, char)> {
         let grid = self.term.grid();
-        let mut count = 0;
-        for index in from.0..=to.0 {
+        let mut text = Vec::new();
+        for index in start.0..=end.0 {
             let continues = rows::wraps(grid, index);
-            let start = if index == from.0 { from.1 } else { 0 };
-            let end = if index == to.0 {
-                to.1.min(grid.columns())
+            let first = if index == start.0 { start.1 } else { 0 };
+            let last = if index == end.0 {
+                end.1.min(grid.columns())
             } else if continues {
                 grid.columns()
             } else {
                 rows::length(grid, index)
             };
             let cells = rows::row(grid, index);
-            count += (start..end)
-                .filter(|&column| {
-                    let spacers = Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER;
-                    !cells[Column(column)].flags.intersects(spacers)
-                })
-                .count();
-            // The end of a line is a character too.
-            count += usize::from(index < to.0 && !continues);
+            for column in first..last {
+                let cell = &cells[Column(column)];
+                let spacers = Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER;
+                if !cell.flags.intersects(spacers) {
+                    text.push(((index, column), cell.c));
+                }
+            }
+            if index < end.0 && !continues {
+                text.push(((index, last), '\n'));
+            }
         }
-        count
+        text
     }
 
     /// The arrow keys that take the cursor somewhere in the text.
-    fn arrows(&self, to: Place) -> Vec<u8> {
-        let from = self.cursor();
+    pub(super) fn arrows(&self, to: Place) -> Vec<u8> {
+        let from = self.cursor_place();
         let (count, direction) = if to < from {
-            (self.characters(to, from), b'D')
+            (self.text_at(to, from).len(), b'D')
         } else {
-            (self.characters(from, to), b'C')
+            (self.text_at(from, to).len(), b'C')
         };
         let application = self.term.mode().contains(TermMode::APP_CURSOR);
         let introducer = if application { b'O' } else { b'[' };
@@ -120,7 +128,7 @@ impl<L: EventListener> Screen<L> {
         if spot.block != self.live_id || !(start.0..=end.0).contains(&spot.row) {
             return None;
         }
-        let place = (spot.row, spot.column + usize::from(spot.right_half));
+        let place = spot.place();
         let row_end = if spot.row == end.0 {
             end.1
         } else {
@@ -161,7 +169,7 @@ impl<L: EventListener> Screen<L> {
     }
 
     /// The part of the text that is selected.
-    fn selected_input(&self) -> Option<(Place, Place)> {
+    pub(super) fn selected_input(&self) -> Option<(Place, Place)> {
         let (start, end) = self.input()?;
         let (from, to) = self.selected()?.within(self.live_id)?;
         let (from, to) = (from.max(start), to.min(end));
@@ -172,7 +180,7 @@ impl<L: EventListener> Screen<L> {
     pub fn erase_selected(&mut self) -> Option<Vec<u8>> {
         let (from, to) = self.selected_input()?;
         let mut keys = self.arrows(to);
-        let length = keys.len() + self.characters(from, to);
+        let length = keys.len() + self.text_at(from, to).len();
         keys.resize(length, BACKSPACE);
         self.selection = None;
         Some(keys)
@@ -208,7 +216,7 @@ impl<L: EventListener> Screen<L> {
 }
 
 /// The spot between a cell and the one before it.
-fn gap(block: BlockId, (row, column): Place) -> Spot {
+pub(super) fn gap(block: BlockId, (row, column): Place) -> Spot {
     Spot {
         block,
         row,

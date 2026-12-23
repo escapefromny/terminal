@@ -1,6 +1,7 @@
 //! The view is twenty columns wide.
 
 use super::*;
+use crate::screen::extend::Reach;
 
 const ENDS: &str = "\x1b]133;B\x07";
 const LEFT: &str = "\x1b[D";
@@ -207,4 +208,85 @@ fn pinned_to(folder: &str) -> Shell {
     let mut shell = Shell::new();
     shell.write(&format!("\x1b]133;A;cwd={folder}\x07$ "));
     shell
+}
+
+/// Extends the selection, and gives back the keys that were sent and what is selected.
+fn extend(shell: &mut Shell, reach: Reach, forward: bool) -> (String, String) {
+    let keys = shell.screen.extend_input(reach, forward).unwrap();
+    let selected = shell.screen.selected_text().unwrap_or_default();
+    (String::from_utf8(keys).unwrap(), selected)
+}
+
+#[test]
+fn text_is_selected_from_the_cursor() {
+    let mut shell = typed("one two");
+    let left = |shell: &mut Shell| extend(shell, Reach::Character, false);
+    assert_eq!(left(&mut shell), (LEFT.into(), "o".into()));
+    // The shell hasn't moved its cursor yet, which makes no difference.
+    assert_eq!(left(&mut shell), (LEFT.into(), "wo".into()));
+    let right = |shell: &mut Shell| extend(shell, Reach::Character, true);
+    assert_eq!(right(&mut shell), (RIGHT.into(), "o".into()));
+    assert_eq!(right(&mut shell), (RIGHT.into(), String::new()));
+    // Nothing is past the end, and then it goes on from where it began.
+    assert_eq!(right(&mut shell), (String::new(), String::new()));
+    assert_eq!(left(&mut shell), (LEFT.into(), "o".into()));
+}
+
+#[test]
+fn it_can_go_by_words_and_to_the_ends() {
+    let mut shell = typed("cd ~/some_dir now");
+    let word = extend(&mut shell, Reach::Word, false);
+    assert_eq!(word, (LEFT.repeat(3), "now".into()));
+    let word = extend(&mut shell, Reach::Word, false);
+    assert_eq!(word, (LEFT.repeat(9), "some_dir now".into()));
+    let word = extend(&mut shell, Reach::Word, true);
+    assert_eq!(word, (RIGHT.repeat(8), " now".into()));
+    let all = extend(&mut shell, Reach::End, false);
+    assert_eq!(all, (LEFT.repeat(13), "cd ~/some_dir now".into()));
+    let none = extend(&mut shell, Reach::End, true);
+    assert_eq!(none, (RIGHT.repeat(17), String::new()));
+}
+
+#[test]
+fn what_was_selected_from_the_keyboard_is_erased_from_there() {
+    let mut shell = typed("one two");
+    extend(&mut shell, Reach::Word, false);
+    // The cursor is at the start of the selection by now, whatever the screen says.
+    assert_eq!(erase(&mut shell), Some(RIGHT.repeat(3) + &BACK.repeat(3)));
+
+    let mut shell = typed("one two");
+    extend(&mut shell, Reach::Word, false);
+    let keys = shell.screen.collapse_selected(false).unwrap();
+    assert!(keys.is_empty(), "it is there already");
+}
+
+#[test]
+fn a_selection_made_with_the_mouse_can_be_extended() {
+    let mut shell = typed("one two three");
+    select(&mut shell, (0, 6), (0, 9));
+    let more = extend(&mut shell, Reach::Character, true);
+    assert_eq!(more, (LEFT.repeat(5), "two ".into()));
+}
+
+#[test]
+fn text_that_wraps_is_selected_across_rows() {
+    let mut shell = typed("abcdefghijklmnopqr漢stu");
+    let all = extend(&mut shell, Reach::End, false);
+    assert_eq!(all, (LEFT.repeat(22), "abcdefghijklmnopqr漢stu".into()));
+    assert_eq!(extend(&mut shell, Reach::End, true).0, RIGHT.repeat(22));
+    for _ in 0..4 {
+        extend(&mut shell, Reach::Character, false);
+    }
+    assert_eq!(shell.screen.selected_text().as_deref(), Some("漢stu"));
+}
+
+#[test]
+fn only_a_prompt_has_text_to_select() {
+    assert_eq!(
+        Shell::new().screen.extend_input(Reach::Character, true),
+        None
+    );
+    let mut empty = typed("");
+    let nothing = extend(&mut empty, Reach::Character, false);
+    assert_eq!(nothing, (String::new(), String::new()));
 }

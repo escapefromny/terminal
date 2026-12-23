@@ -328,7 +328,7 @@ impl TerminalView {
             cx.stop_propagation();
             return;
         }
-        if self.edit_selected(event, cx) {
+        if self.select_by_key(event, cx) || self.edit_selected(event, cx) {
             cx.stop_propagation();
             return;
         }

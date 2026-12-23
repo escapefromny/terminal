@@ -19,6 +19,7 @@ use crate::marks::{Mark, Whereabouts};
 
 mod command;
 pub mod dock;
+pub mod extend;
 pub mod filter;
 pub mod find;
 mod input;
@@ -147,6 +148,9 @@ pub struct Screen<L> {
     cleared_at: (BlockId, usize),
     scroll: Scroll,
     selection: Option<Selection>,
+    /// Whether the cursor was sent to the end of the selection that moves. The screen can be a
+    /// moment behind.
+    cursor_at_head: bool,
     selected_block: Option<BlockId>,
     find: Option<Find>,
     full_screen: bool,
@@ -180,6 +184,7 @@ impl<L: EventListener> Screen<L> {
             cleared_at: (0, 0),
             scroll: Scroll::Bottom,
             selection: None,
+            cursor_at_head: false,
             selected_block: None,
             find: None,
             full_screen: false,
