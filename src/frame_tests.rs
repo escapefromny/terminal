@@ -28,6 +28,7 @@ fn capture_all(screen: &mut Screen<VoidListener>, focused: bool) -> Frame {
         height: 4.0 * ROW + 2.0 * BLOCK_PADDING,
         row_height: ROW,
         pins_prompt: false,
+        colors_input: true,
     };
     Frame::capture(screen, viewing)
 }
@@ -255,6 +256,7 @@ fn a_pinned_command_is_captured_as_it_was_shown() {
         height: 10.0 * ROW,
         row_height: ROW,
         pins_prompt: false,
+        colors_input: true,
     };
     let frame = Frame::capture(&mut screen, viewing);
     let pinned = frame.pinned.unwrap();
@@ -367,6 +369,7 @@ fn a_blinking_cursor_keeps_its_place_while_it_is_out_of_sight() {
             height: 100.0,
             row_height: ROW,
             pins_prompt: false,
+            colors_input: true,
         };
         let frame = Frame::capture(&mut screen, viewing);
         frame.blocks[0].cursor.unwrap()
@@ -376,4 +379,31 @@ fn a_blinking_cursor_keeps_its_place_while_it_is_out_of_sight() {
     assert_eq!(hidden.shape, CursorShape::Hidden);
     assert_eq!(hidden.column, shown.column);
     assert_eq!(cursor(false, false).shape, CursorShape::HollowBlock);
+}
+
+#[test]
+fn what_is_typed_is_colored_until_it_runs() {
+    let palette = Palette::solarized_dark();
+    let mut screen = screen("\x1b]133;A\x07$ \x1b]133;B\x07ls -l a");
+    let mut colors = |more: &str| {
+        Feed::default().write(&mut screen, more.as_bytes());
+        let frame = capture_all(&mut screen, true).blocks.remove(0);
+        let spans = frame.spans.into_iter();
+        spans
+            .map(|span| (span.text, span.style.color))
+            .collect::<Vec<_>>()
+    };
+    let expected = [
+        ("$", palette.foreground),
+        ("ls", palette.ansi[2]),
+        ("-l", palette.ansi[3]),
+        ("a", palette.ansi[6]),
+    ];
+    let expected = expected.map(|(text, color)| (text.to_owned(), color));
+    assert_eq!(colors(""), expected);
+    let ran = colors("\r\n\x1b]133;C;cmdline_url=ls%20-l%20a\x07");
+    assert!(
+        ran.iter().all(|(_, color)| *color == palette.foreground),
+        "{ran:?}"
+    );
 }

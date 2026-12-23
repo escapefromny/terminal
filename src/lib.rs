@@ -21,6 +21,7 @@ pub mod session;
 pub mod settings;
 mod settings_view;
 pub mod shell_integration;
+pub mod syntax;
 pub mod tab_drag;
 pub mod tab_strip;
 pub mod tab_title;

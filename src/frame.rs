@@ -112,6 +112,8 @@ pub struct Viewing<'a> {
     pub row_height: f32,
     /// Whether to keep the prompt at the bottom.
     pub pins_prompt: bool,
+    /// Whether to color what is typed at the prompt.
+    pub colors_input: bool,
 }
 
 impl Frame {
@@ -120,6 +122,7 @@ impl Frame {
         screen.pin_prompt(viewing.pins_prompt);
         screen.update_filter();
         screen.update_find();
+        screen.color_input(viewing.colors_input);
         // Where the part that scrolls ends, and the prompt that doesn't starts.
         let dock_top = screen.dock_top();
         let room = screen.room();

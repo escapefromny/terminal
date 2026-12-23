@@ -54,6 +54,7 @@ pub(super) const TEMPLATE: &str = "\
 # suggestions = false
 # accept = \"right\"
 # hint = false
+# colors = false
 
 [cursor]
 # shape = \"bar\"
@@ -95,6 +96,8 @@ pub struct Settings {
     pub accept_key: AcceptKey,
     /// Whether to show that key beside a suggestion.
     pub suggestion_hint: bool,
+    /// Whether to color the parts of a command while it is typed.
+    pub color_input: bool,
     pub cursor: CursorShape,
     pub blink: bool,
     /// Whether to bring back the windows there were, with what was in them.
@@ -126,6 +129,7 @@ impl Default for Settings {
             suggestions: true,
             accept_key: AcceptKey::Tab,
             suggestion_hint: true,
+            color_input: true,
             cursor: CursorShape::Block,
             blink: false,
             restore: true,
@@ -192,7 +196,7 @@ impl Settings {
         ]
     }
 
-    fn switches(&mut self) -> [(&'static str, &'static str, &mut bool); 10] {
+    fn switches(&mut self) -> [(&'static str, &'static str, &mut bool); 11] {
         [
             ("theme", "follow_system", &mut self.follow_system),
             ("font", "minimum_contrast", &mut self.minimum_contrast),
@@ -200,6 +204,7 @@ impl Settings {
             ("prompt", "history", &mut self.history),
             ("prompt", "suggestions", &mut self.suggestions),
             ("prompt", "hint", &mut self.suggestion_hint),
+            ("prompt", "colors", &mut self.color_input),
             ("cursor", "blink", &mut self.blink),
             ("window", "restore", &mut self.restore),
             ("window", "custom_size", &mut self.custom_size),

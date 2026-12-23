@@ -193,6 +193,12 @@ impl SettingsView {
                     .child(self.row("Accept it with", keys).pl_4())
                     .child(self.row("Show that key beside it", hint).pl_4())
             })
+            .child(self.row(
+                "Color commands, flags and arguments while typing",
+                self.switch("color-input", chosen.color_input, |_, cx| {
+                    apply(cx, |it| it.color_input = !it.color_input);
+                }),
+            ))
             .child(self.row("Cursor", div().flex().gap_5().children(shapes)))
             .child(self.row(
                 "Blinking cursor",

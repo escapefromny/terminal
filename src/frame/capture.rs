@@ -15,6 +15,7 @@ use crate::palette::{Palette, Rgb};
 use crate::screen::search::Match;
 use crate::screen::selection::Selected;
 use crate::screen::{Block, BlockId, Screen, rows};
+use crate::syntax::Part;
 
 /// What stands out in some of a block's rows. Later ones win.
 pub(super) fn highlights<L: EventListener>(
@@ -38,7 +39,10 @@ pub(super) fn highlights<L: EventListener>(
     });
     let command = block.command_places().into_iter();
     let command = command.map(|place| (place, Highlight::Command));
-    command
+    let input = screen.input_parts(block.id).iter();
+    let input = input.map(|(place, part)| (*place, Highlight::Input(*part)));
+    input
+        .chain(command)
         .chain(filter)
         .chain(found)
         .filter(|(found, _)| found.start.0 <= last && found.end.0 >= first)
@@ -48,6 +52,8 @@ pub(super) fn highlights<L: EventListener>(
 /// Why some text stands out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Highlight {
+    /// Being typed at the prompt.
+    Input(Part),
     /// Typed by the user rather than drawn by the prompt.
     Command,
     Filter,
@@ -110,6 +116,11 @@ impl<'a> Capture<'a> {
                 let (mut style, mut fill) = self.style(cell);
                 let highlight = marked.iter().rev().find(|(it, _)| it.contains(&column));
                 match highlight.map(|(_, highlight)| highlight) {
+                    // Some shells invert what has just been pasted.
+                    Some(Highlight::Input(part)) if !cell.flags.contains(Flags::INVERSE) => {
+                        style.color = self.input_color(*part, fill);
+                    }
+                    Some(Highlight::Input(_)) => {}
                     Some(Highlight::Command) => style.bold = true,
                     Some(Highlight::Filter) => {
                         style.color = self.palette.ansi[3];
@@ -134,6 +145,15 @@ impl<'a> Capture<'a> {
             }
         }
         builder.finish()
+    }
+
+    fn input_color(&self, part: Part, behind: Rgb) -> Rgb {
+        let color = match part {
+            Part::Command => 2,
+            Part::Flag => 3,
+            Part::Argument => 6,
+        };
+        self.palette.readable(self.palette.ansi[color], behind)
     }
 
     fn resolve(&self, color: Color) -> Rgb {

@@ -65,6 +65,10 @@ always. We send it the arrow keys and backspaces that do the same.
 Ctrl-A and Ctrl-X still go to the shell or program when there is nothing typed to select, or none of
 it is selected. Home goes to the start of the line, as Ctrl-A does in other terminals.
 
+Commands, flags and arguments each have a color of the theme while they are typed. That goes by where
+they are, so it doesn't say whether a command exists. A shell that colors the line itself, as fish
+does, is left to it.
+
 This needs a shell that marks where its prompt ends (OSC 133;B).
 
 ## History
@@ -153,6 +157,7 @@ history = true
 suggestions = true   # from the history
 accept = "tab"       # or "right"
 hint = true          # shows that key
+colors = true        # for the parts of a command
 
 [cursor]
 shape = "block"      # or "bar" or "underline"

@@ -16,7 +16,9 @@ use alacritty_terminal::vte::ansi::CursorStyle;
 
 use crate::history::Entry;
 use crate::marks::Whereabouts;
+use crate::syntax::Part;
 
+pub mod coloring;
 mod command;
 pub mod dock;
 pub mod extend;
@@ -162,6 +164,10 @@ pub struct Screen<L> {
     cursor_at_head: bool,
     selected_block: Option<BlockId>,
     find: Option<Find>,
+    /// The parts of what is typed at the prompt, to color as of the last frame.
+    input_parts: Vec<(search::Match, Part)>,
+    /// Whether the shell has colors of its own for that.
+    shell_colors: bool,
     full_screen: bool,
     /// The height of the view and of a row, as of the last frame.
     view: f32,
@@ -198,6 +204,8 @@ impl<L: EventListener> Screen<L> {
             cursor_at_head: false,
             selected_block: None,
             find: None,
+            input_parts: Vec::new(),
+            shell_colors: false,
             full_screen: false,
             view: 0.0,
             row_height: 1.0,

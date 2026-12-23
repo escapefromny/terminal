@@ -7,6 +7,8 @@ use super::*;
 use crate::feed::Feed;
 use crate::session::GridSize;
 
+#[path = "coloring_tests.rs"]
+mod coloring;
 #[path = "dock_tests.rs"]
 mod dock;
 #[path = "filter_tests.rs"]

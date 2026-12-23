@@ -260,13 +260,15 @@ impl TerminalView {
         self.remember_commands(cx);
         let focused = self.has_focus(window);
         let cursor_shows = self.cursor_shows(focused, cx);
+        let chosen = settings::current(cx);
         let viewing = Viewing {
             palette: &self.palette,
             focused,
             cursor_shows,
             height: layout.bounds.size.height.into(),
             row_height: layout.cell.height.into(),
-            pins_prompt: settings::current(cx).pinned_prompt,
+            pins_prompt: chosen.pinned_prompt,
+            colors_input: chosen.color_input,
         };
         let mut frame = Frame::capture(&mut self.session.screen.lock(), viewing);
         self.placed = frame.blocks.iter().map(Placed::from).collect();
