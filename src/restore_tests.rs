@@ -104,6 +104,11 @@ fn only_its_owner_can_read_it() {
 #[test]
 fn the_note_says_when() {
     let note = note(1_766_188_980);
-    assert!(note.starts_with("Previous session, until "), "{note}");
+    assert!(note.starts_with("Restored from "), "{note}");
     assert!(note.contains("Dec ") && note.ends_with('M'), "{note}");
+}
+
+#[test]
+fn the_note_does_without_a_time_that_makes_no_sense() {
+    assert_eq!(note(u64::MAX), "Restored from an earlier session");
 }

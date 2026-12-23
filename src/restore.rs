@@ -256,11 +256,8 @@ pub fn note(time: u64) -> String {
         .and_then(|time| jiff::Timestamp::from_second(time).ok())
         .map(|time| time.to_zoned_datetime(jiff::tz::TimeZone::system()));
     match when {
-        Some(when) => format!(
-            "Previous session, until {}",
-            when.strftime("%a %b %-d at %-I:%M %p")
-        ),
-        None => "Previous session".into(),
+        Some(when) => format!("Restored from {}", when.strftime("%a, %b %-d at %-I:%M %p")),
+        None => "Restored from an earlier session".into(),
     }
 }
 

@@ -99,10 +99,7 @@ fn a_window_comes_back_with_its_tabs_and_panes(cx: &mut TestAppContext) {
     wait_for_text(&again, "at /usr", cx);
     let shown = blocks(&again, cx);
     assert_eq!(shown[0], "$ make\nmade");
-    assert!(
-        shown[1].starts_with("Previous session, until "),
-        "{shown:?}"
-    );
+    assert!(shown[1].starts_with("Restored from "), "{shown:?}");
     // And then what the new shell shows.
     assert_eq!(shown[2], "$ make\nmade");
     cx.update(|window, _| window.refresh());
