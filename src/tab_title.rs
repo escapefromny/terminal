@@ -4,6 +4,14 @@
 /// narrow tab leaves room for everything except the folder. Our own user and host go without
 /// saying; anyone else's, such as over ssh, are worth the space.
 pub fn label<'a>(title: &'a str, user: &str, host: &str) -> &'a str {
+    match without_place(title, user, host) {
+        // By itself it is too small to notice.
+        "~" => "~/",
+        label => label,
+    }
+}
+
+fn without_place<'a>(title: &'a str, user: &str, host: &str) -> &'a str {
     let Some((place, folder)) = title.split_once(':') else {
         return title;
     };
@@ -40,8 +48,15 @@ mod tests {
     #[test]
     fn our_own_user_and_host_are_dropped() {
         assert_eq!(shown("bsneed@blackbook:~/work/rust"), "~/work/rust");
-        assert_eq!(shown("bsneed@blackbook.local: ~"), "~");
-        assert_eq!(shown("bsneed@Blackbook:~"), "~");
+        assert_eq!(shown("bsneed@blackbook.local: ~"), "~/");
+        assert_eq!(shown("bsneed@Blackbook:~"), "~/");
+    }
+
+    #[test]
+    fn home_is_large_enough_to_notice() {
+        // Some shells leave out the user and host to begin with.
+        assert_eq!(shown("~"), "~/");
+        assert_eq!(shown("~/work"), "~/work");
     }
 
     #[test]
