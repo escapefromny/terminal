@@ -75,7 +75,7 @@ fn an_abandoned_line_is_not_a_command() {
     let Some(mut fish) = start("abandoned", CONFIG) else {
         return;
     };
-    fish.type_at("never run", "never run");
+    fish.type_at("never zq", "never zq");
     fish.write("\x03");
     fish.wait("a new prompt", Shell::is_at_prompt);
     assert_eq!(fish.started(), [""; 0]);
