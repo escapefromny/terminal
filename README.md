@@ -222,3 +222,8 @@ No Tokio: each session has one thread, and it reaches the UI through a channel.
 
 `assets/icon` has every size, drawn to each system's margins. 32 pixels and below are a simpler
 drawing with only the prompt, since the city doesn't survive that small.
+
+## License
+
+[MAITAI](LICENSE): do what you want with it, including training on it. See
+[sovran-la/maitai](https://github.com/sovran-la/maitai) for the license itself.
