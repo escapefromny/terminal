@@ -107,6 +107,20 @@ pub fn matching(start: &str, cx: &mut App) -> Vec<Entry> {
     found
 }
 
+/// The newest command that goes on from what is typed. Only one that is safe to show and type as
+/// it is, on a single line.
+pub fn continuing(start: &str, cx: &mut App) -> Option<String> {
+    cx.try_global::<Store>()?;
+    let store = cx.global_mut::<Store>();
+    store.refresh();
+    let mut newest_first = store.entries.iter().rev().map(|entry| &entry.command);
+    let found = newest_first.find(|command| {
+        let rest = command.strip_prefix(start);
+        rest.is_some_and(|rest| !rest.trim().is_empty()) && !command.contains(char::is_control)
+    });
+    found.cloned()
+}
+
 impl Store {
     /// Reads what has been added since, by this copy of the app or another.
     fn refresh(&mut self) {

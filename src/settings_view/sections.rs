@@ -12,8 +12,7 @@ use super::SettingsView;
 use super::dropdown::{List, apply};
 use crate::field::{Field, FieldEvent};
 use crate::restore;
-use crate::settings::{self, COLUMNS, ROWS, Settings};
-use crate::title_bar;
+use crate::settings::{self, AcceptKey, COLUMNS, ROWS, Settings};
 
 /// A field for one of the numbers.
 pub(super) struct Number {
@@ -156,36 +155,13 @@ impl SettingsView {
             ("Bar", CursorShape::Beam),
             ("Underline", CursorShape::Underline),
         ];
-        let hoverable = title_bar::mouse_is_inside(window);
-        let accent = self.color(self.palette.accent);
-        let muted = self.color(self.palette.muted);
-        let choices = shapes.map(|(name, shape)| {
-            let on = shape == chosen.cursor;
-            div()
-                .id(name)
-                .debug_selector(move || format!("cursor-{name}"))
-                .flex()
-                .items_center()
-                .gap_2()
-                .cursor_pointer()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(px(16.0))
-                        .rounded_full()
-                        .border_1()
-                        .border_color(if on { accent } else { muted })
-                        .when(hoverable, |ring| {
-                            ring.hover(move |style| style.border_color(accent))
-                        })
-                        .when(on, |ring| {
-                            ring.child(div().size(px(8.0)).rounded_full().bg(accent))
-                        }),
-                )
-                .child(name)
+        let shapes = shapes.map(|(name, shape)| {
+            self.choice("cursor", name, shape == chosen.cursor, window)
                 .on_click(move |_, _, cx| apply(cx, |settings| settings.cursor = shape))
+        });
+        let accept_keys = AcceptKey::ALL.map(|key| {
+            self.choice("accept", key.label(), key == chosen.accept_key, window)
+                .on_click(move |_, _, cx| apply(cx, |settings| settings.accept_key = key))
         });
         self.section("Prompt")
             .child(self.row(
@@ -200,7 +176,24 @@ impl SettingsView {
                     apply(cx, |it| it.history = !it.history);
                 }),
             ))
-            .child(self.row("Cursor", div().flex().gap_5().children(choices)))
+            .when(chosen.history, |section| {
+                section.child(self.row(
+                    "Suggest one of them while typing",
+                    self.switch("suggestions", chosen.suggestions, |_, cx| {
+                        apply(cx, |it| it.suggestions = !it.suggestions);
+                    }),
+                ))
+            })
+            .when(chosen.history && chosen.suggestions, |section| {
+                let hint = self.switch("suggestion-hint-shows", chosen.suggestion_hint, |_, cx| {
+                    apply(cx, |it| it.suggestion_hint = !it.suggestion_hint);
+                });
+                let keys = div().flex().gap_5().children(accept_keys);
+                section
+                    .child(self.row("Accept it with", keys).pl_4())
+                    .child(self.row("Show that key beside it", hint).pl_4())
+            })
+            .child(self.row("Cursor", div().flex().gap_5().children(shapes)))
             .child(self.row(
                 "Blinking cursor",
                 self.switch("blink", chosen.blink, |_, cx| {

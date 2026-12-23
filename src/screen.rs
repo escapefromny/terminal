@@ -31,6 +31,7 @@ pub mod scroll;
 pub mod search;
 pub mod selection;
 pub mod spacing;
+pub mod suggest;
 pub mod viewing;
 
 use filter::Filtered;

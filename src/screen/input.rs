@@ -32,6 +32,16 @@ impl<L: EventListener> Screen<L> {
         if cursor < start {
             return None;
         }
+        let end = self.written_end(cursor);
+        if self.is_suggestion(cursor, end) {
+            return Some((start, cursor));
+        }
+        // Spaces at the end look like nothing, but the cursor can be past them.
+        Some((start, end.max(cursor)))
+    }
+
+    /// Where what is on the cursor's line ends, apart from text at the right edge.
+    pub(super) fn written_end(&self, cursor: Place) -> Place {
         // Rows below the cursor's line are menus, not text.
         let grid = self.term.grid();
         let mut last = cursor.0;
@@ -39,14 +49,11 @@ impl<L: EventListener> Screen<L> {
             last += 1;
         }
         let mut end = rows::length(grid, last);
-        if last == start.0 {
+        let starts_here = self.input_start.is_some_and(|start| start.0 == last);
+        if starts_here {
             end = end.min(self.before_right_prompt(cursor));
         }
-        if self.is_suggestion(cursor, (last, end)) {
-            return Some((start, cursor));
-        }
-        // Spaces at the end look like nothing, but the cursor can be past them.
-        Some((start, (last, end).max(cursor)))
+        (last, end)
     }
 
     /// Where the cursor is, or will be once the shell has caught up.
@@ -55,7 +62,7 @@ impl<L: EventListener> Screen<L> {
         head.map_or_else(|| self.cursor(), |selection| selection.head.place())
     }
 
-    fn cursor(&self) -> Place {
+    pub(super) fn cursor(&self) -> Place {
         let grid = self.term.grid();
         let point = grid.cursor.point;
         // Past the last column it waits to wrap, and counts as after the character there.
@@ -87,7 +94,7 @@ impl<L: EventListener> Screen<L> {
     /// Whether all there is past the cursor is what the shell suggests to add. fish does that, as
     /// does a popular addition to zsh. Moving into it would accept it. The only way to tell is that
     /// it is fainter than what was typed.
-    fn is_suggestion(&self, cursor: Place, end: Place) -> bool {
+    pub(super) fn is_suggestion(&self, cursor: Place, end: Place) -> bool {
         let grid = self.term.grid();
         let faint = |(row, column): Place| {
             let cell = &rows::row(grid, row)[Column(column)];

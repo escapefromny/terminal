@@ -11,12 +11,14 @@ use std::{fs, io};
 use gpui::{App, Font, FontFeatures, FontWeight, Global, Pixels, SharedString, px};
 use toml_edit::DocumentMut;
 
+mod accept;
 mod file;
 mod model;
 mod themes;
 
 use crate::palette::Palette;
 use crate::theme::Theme;
+pub use accept::AcceptKey;
 use file::{Stamp, stamp};
 use model::TEMPLATE;
 pub use model::{COLUMNS, DEFAULT_FONT, DEFAULT_SIZE, MIN_OPACITY, ROWS, Settings};

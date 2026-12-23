@@ -22,6 +22,7 @@ use crate::settings;
 use blink::Blink;
 use recall::Recall;
 use scrollbar::Scrollbar;
+use suggest::Suggesting;
 
 mod bar;
 mod blink;
@@ -36,6 +37,7 @@ mod pointer;
 mod recall;
 mod render;
 mod scrollbar;
+mod suggest;
 pub(crate) mod tip;
 
 use bar::Bar;
@@ -113,6 +115,7 @@ pub struct TerminalView {
     bar: Option<Bar>,
     menu: Option<BlockMenu>,
     recall: Option<Recall>,
+    suggesting: Suggesting,
     _events: Task<()>,
 }
 
@@ -170,6 +173,7 @@ impl TerminalView {
             bar: None,
             menu: None,
             recall: None,
+            suggesting: Suggesting::default(),
             _events: task,
         }
     }
@@ -264,10 +268,11 @@ impl TerminalView {
             row_height: layout.cell.height.into(),
             pins_prompt: settings::current(cx).pinned_prompt,
         };
-        let frame = Frame::capture(&mut self.session.screen.lock(), viewing);
+        let mut frame = Frame::capture(&mut self.session.screen.lock(), viewing);
         self.placed = frame.blocks.iter().map(Placed::from).collect();
         self.pinned = frame.pinned.as_ref().map(Placed::from);
         self.prompt = frame.prompt.as_ref().map(Placed::from);
+        self.suggest(&mut frame, layout, self.focus_handle.is_focused(window), cx);
         frame
     }
 
@@ -307,6 +312,7 @@ impl TerminalView {
         if bytes.is_empty() {
             return;
         }
+        self.expect(&bytes, cx);
         {
             let mut screen = self.session.screen.lock();
             screen.deselect();
@@ -339,7 +345,7 @@ impl TerminalView {
             cx.stop_propagation();
             return;
         }
-        if self.control_c(event, window, cx) {
+        if self.control_c(event, window, cx) || self.suggestion_key(event, cx) {
             cx.stop_propagation();
             return;
         }

@@ -6,6 +6,7 @@ use alacritty_terminal::vte::ansi::{CursorShape, CursorStyle};
 use gpui::WindowBackgroundAppearance;
 use toml_edit::{DocumentMut, Item, Table, Value};
 
+use super::AcceptKey;
 use crate::theme::{DEFAULT_DARK, DEFAULT_LIGHT};
 
 pub const DEFAULT_FONT: &str = if cfg!(target_os = "macos") {
@@ -50,6 +51,9 @@ pub(super) const TEMPLATE: &str = "\
 [prompt]
 # pinned = false
 # history = false
+# suggestions = false
+# accept = \"right\"
+# hint = false
 
 [cursor]
 # shape = \"bar\"
@@ -86,6 +90,11 @@ pub struct Settings {
     pub pinned_prompt: bool,
     /// Whether to remember commands and list them for the up arrow.
     pub history: bool,
+    /// Whether to show how a remembered command goes on while typing.
+    pub suggestions: bool,
+    pub accept_key: AcceptKey,
+    /// Whether to show that key beside a suggestion.
+    pub suggestion_hint: bool,
     pub cursor: CursorShape,
     pub blink: bool,
     /// Whether to bring back the windows there were, with what was in them.
@@ -114,6 +123,9 @@ impl Default for Settings {
             minimum_contrast: true,
             pinned_prompt: true,
             history: true,
+            suggestions: true,
+            accept_key: AcceptKey::Tab,
+            suggestion_hint: true,
             cursor: CursorShape::Block,
             blink: false,
             restore: true,
@@ -180,12 +192,14 @@ impl Settings {
         ]
     }
 
-    fn switches(&mut self) -> [(&'static str, &'static str, &mut bool); 8] {
+    fn switches(&mut self) -> [(&'static str, &'static str, &mut bool); 10] {
         [
             ("theme", "follow_system", &mut self.follow_system),
             ("font", "minimum_contrast", &mut self.minimum_contrast),
             ("prompt", "pinned", &mut self.pinned_prompt),
             ("prompt", "history", &mut self.history),
+            ("prompt", "suggestions", &mut self.suggestions),
+            ("prompt", "hint", &mut self.suggestion_hint),
             ("cursor", "blink", &mut self.blink),
             ("window", "restore", &mut self.restore),
             ("window", "custom_size", &mut self.custom_size),
@@ -241,10 +255,17 @@ impl Settings {
             }
         }
         settings.font_family = text("font", "family");
+        let accept = text("prompt", "accept");
         if let Some(name) = text("cursor", "shape") {
             match CURSORS.iter().find(|(it, _)| *it == name) {
                 Some((_, shape)) => settings.cursor = *shape,
                 None => problems.push("cursor.shape should be block, bar or underline".into()),
+            }
+        }
+        if let Some(name) = accept {
+            match AcceptKey::from_key(&name) {
+                Some(key) => settings.accept_key = key,
+                None => problems.push("prompt.accept should be tab or right".into()),
             }
         }
         (settings, problems)
@@ -276,6 +297,9 @@ impl Settings {
             && let Some((name, _)) = CURSORS.iter().find(|(_, shape)| *shape == self.cursor)
         {
             set(document, "cursor", "shape", (*name).into());
+        }
+        if self.accept_key != current.accept_key {
+            set(document, "prompt", "accept", self.accept_key.key().into());
         }
         if self.font_family != current.font_family {
             match &self.font_family {

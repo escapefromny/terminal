@@ -21,6 +21,8 @@ mod live_filter;
 mod pinned;
 #[path = "recording_tests.rs"]
 mod recording;
+#[path = "suggest_tests.rs"]
+mod suggest;
 
 const PROMPT: &str = "\x1b]133;A\x07$ ";
 const ROW: f32 = 10.0;

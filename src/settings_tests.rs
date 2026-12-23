@@ -43,7 +43,7 @@ fn nothing_said_means_the_defaults() {
 fn everything_is_read() {
     let (settings, problems) = read(
         "font = { family = \"Hack\", size = 14.5, minimum_contrast = false, weight = 500, line_height = 1.2 }\n\
-         [prompt]\npinned = false\nhistory = false\n\
+         [prompt]\npinned = false\nhistory = false\nsuggestions = false\naccept = \"right\"\nhint = false\n\
          [cursor]\nshape = \"underline\"\nblink = true\n\
          [window]\nrestore = false\ncustom_size = true\ncolumns = 100\nrows = 30\n\
          [background]\nopacity = 0.85\nblur = true\n\
@@ -59,6 +59,9 @@ fn everything_is_read() {
         line_height: 1.2,
         pinned_prompt: false,
         history: false,
+        suggestions: false,
+        accept_key: AcceptKey::Right,
+        suggestion_hint: false,
         cursor: CursorShape::Underline,
         blink: true,
         restore: false,
@@ -97,6 +100,13 @@ fn a_cursor_has_to_be_one_there_is() {
     let (settings, problems) = read("[cursor]\nshape = \"star\"");
     assert_eq!(settings, Settings::default());
     assert_eq!(problems, ["cursor.shape should be block, bar or underline"]);
+}
+
+#[test]
+fn a_suggestion_is_accepted_with_one_of_two_keys() {
+    let (settings, problems) = read("[prompt]\naccept = \"enter\"");
+    assert_eq!(settings, Settings::default());
+    assert_eq!(problems, ["prompt.accept should be tab or right"]);
 }
 
 #[test]

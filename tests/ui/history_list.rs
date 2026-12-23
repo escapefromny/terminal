@@ -21,7 +21,7 @@ const SHELL: &str = r#"stty raw -echo
             }
         }'"#;
 
-struct File(std::path::PathBuf);
+pub struct File(std::path::PathBuf);
 
 impl Drop for File {
     fn drop(&mut self) {
@@ -29,7 +29,7 @@ impl Drop for File {
     }
 }
 
-fn open_with_history<'a>(
+pub fn open_with_history<'a>(
     name: &str,
     commands: &[&str],
     cx: &'a mut TestAppContext,
@@ -56,7 +56,7 @@ fn open_with_history<'a>(
 }
 
 #[track_caller]
-fn wait_for_line(workspace: &Entity<Workspace>, line: &str, cx: &mut VisualTestContext) {
+pub fn wait_for_line(workspace: &Entity<Workspace>, line: &str, cx: &mut VisualTestContext) {
     wait(line, cx, |cx| {
         active(workspace, cx).read_with(cx, |view, _| {
             view.session().screen.lock().typed().as_deref() == Some(line)

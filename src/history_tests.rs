@@ -140,3 +140,21 @@ fn how_long_ago_is_rounded_down() {
     }
     assert_eq!(ago(now + 5, now), "just now", "clocks can go back");
 }
+
+#[gpui::test]
+fn the_newest_that_goes_on_is_suggested(cx: &mut TestAppContext) {
+    let file = File::new("continuing");
+    cx.update(|cx| {
+        assert_eq!(continuing("l", cx), None);
+        install(file.0.clone(), cx);
+        let commands = ["ls -a", "ls -l", "ls", "ls ", "for a\ndo", "git a\tb"];
+        for (time, command) in commands.iter().enumerate() {
+            record(entry(command, time as u64), cx);
+        }
+        assert_eq!(continuing("l", cx).as_deref(), Some("ls "));
+        assert_eq!(continuing("ls", cx).as_deref(), Some("ls -l"));
+        assert_eq!(continuing("ls -a", cx), None);
+        assert_eq!(continuing("for", cx), None);
+        assert_eq!(continuing("git", cx), None);
+    });
+}

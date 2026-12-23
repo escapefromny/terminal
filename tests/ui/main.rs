@@ -16,6 +16,7 @@ mod restore;
 mod scrolling;
 #[path = "settings.rs"]
 mod settings_tab;
+mod suggest;
 mod tab_bar;
 mod tab_strip;
 mod terminal_view;

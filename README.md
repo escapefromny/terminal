@@ -77,6 +77,17 @@ They come from every window and stay in `~/.local/state/escapefromny/terminal-hi
 `XDG_STATE_HOME`), which only you can read. It starts out as your shell's own history, read once. A command
 typed with a space in front isn't kept. With `history = false` nothing is, and Up is the shell's.
 
+While typing, the newest of them that goes on from the line shows faintly after the cursor.
+
+| Mac | Elsewhere | |
+|---|---|---|
+| Tab, End | Tab, End | Accept it. The settings can have Right do this instead of Tab |
+| Option-Right | Ctrl-Right | Accept its next word |
+| Escape | Escape | Turn it down, which leaves Tab to the shell's completion |
+
+It isn't part of the line until then, so Enter runs only what was typed. With Right as the key, Escape
+goes to the shell. A shell that makes suggestions of its own, as fish does, is left to it.
+
 ## Scrolling
 
 The prompt stays at the bottom while the blocks scroll above it, so there can be typing at one while
@@ -139,6 +150,9 @@ minimum_contrast = true
 [prompt]
 pinned = true        # at the bottom
 history = true
+suggestions = true   # from the history
+accept = "tab"       # or "right"
+hint = true          # shows that key
 
 [cursor]
 shape = "block"      # or "bar" or "underline"

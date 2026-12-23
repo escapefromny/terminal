@@ -20,7 +20,7 @@ impl GridLayout {
     /// Cells are rarely a whole number of pixels wide. An edge partway through a pixel is blended
     /// with what is behind it, which shows as a line between two shapes that should touch. So
     /// edges go to whole pixels, and cells that are neighbors share theirs.
-    pub(super) fn cells(
+    pub(crate) fn cells(
         &self,
         block: &BlockFrame,
         line: usize,

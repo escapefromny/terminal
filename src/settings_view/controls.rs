@@ -65,6 +65,42 @@ impl SettingsView {
             .child(label)
     }
 
+    /// One of a few to choose between, side by side.
+    pub(super) fn choice(
+        &self,
+        of: &'static str,
+        name: &'static str,
+        on: bool,
+        window: &Window,
+    ) -> Stateful<Div> {
+        let accent = self.color(self.palette.accent);
+        let muted = self.color(self.palette.muted);
+        div()
+            .id(format!("{of}-{name}"))
+            .debug_selector(move || format!("{of}-{name}"))
+            .flex()
+            .items_center()
+            .gap_2()
+            .cursor_pointer()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(16.0))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(if on { accent } else { muted })
+                    .when(title_bar::mouse_is_inside(window), |ring| {
+                        ring.hover(move |style| style.border_color(accent))
+                    })
+                    .when(on, |ring| {
+                        ring.child(div().size(px(8.0)).rounded_full().bg(accent))
+                    }),
+            )
+            .child(name)
+    }
+
     pub(super) fn switch(
         &self,
         id: &'static str,
