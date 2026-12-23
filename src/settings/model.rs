@@ -52,7 +52,7 @@ pub(super) const TEMPLATE: &str = "\
 # pinned = false
 # history = false
 # suggestions = false
-# accept = \"right\"
+# accept = \"tab\"
 # hint = false
 # colors = false
 
@@ -127,7 +127,8 @@ impl Default for Settings {
             pinned_prompt: true,
             history: true,
             suggestions: true,
-            accept_key: AcceptKey::Tab,
+            // Tab would keep the shell from completing whenever there is a suggestion.
+            accept_key: AcceptKey::Right,
             suggestion_hint: true,
             color_input: true,
             cursor: CursorShape::Block,
