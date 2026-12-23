@@ -10,12 +10,20 @@ command. Part of EscapeFromNY, as `org.escapefromny.Terminal`.
 
 ## Blocks
 
-zsh says where each prompt and command begins and ends with OSC 133 marks, which `shell/zshenv`
-adds without touching your own startup files. The emulator only ever holds the block in progress.
-At each new prompt its grid is lifted out whole and becomes a finished block.
+Shells say where each prompt and command begins and ends with OSC 133 marks. The emulator only ever
+holds the block in progress. At each new prompt its grid is lifted out whole and becomes a finished
+block.
 
-Without marks (over ssh, or in another shell) everything is one long block, which is an ordinary
-terminal. Full-screen programs get the whole pane.
+| Shell | |
+|---|---|
+| zsh | Is started with `ZDOTDIR` pointing at `shell/zshenv`, which puts it back, reads your own files and adds the marks |
+| bash | Is started with `--rcfile shell/bashrc`, which reads your own files and adds the marks. In 3.2, which macOS has, commands in parentheses go unnoticed |
+| fish | Has marks since version 4, so nothing is added. Older ones don't say where the prompt ends, which editing with the mouse and the list of earlier commands need |
+
+None of this changes any file of yours, or anything outside this terminal. Any other shell that sends
+the marks works too, and one that says its folder with OSC 7 gets that and the git branch in its
+menu. Without marks, or over ssh, everything is one long block, which is an ordinary terminal.
+Full-screen programs get the whole pane.
 
 | Mac | Elsewhere | |
 |---|---|---|
@@ -54,7 +62,7 @@ always. We send it the arrow keys and backspaces that do the same.
 | Option-Shift-Left, -Right | Ctrl-Shift-Left, -Right | The same by words |
 | Shift-Up, Shift-Down | Shift-Up, Shift-Down | Select to the start or end, as Cmd-Shift-Left and -Right do on the Mac |
 
-This needs a shell that marks where its prompt ends (OSC 133;B). Ours has zsh do so.
+This needs a shell that marks where its prompt ends (OSC 133;B).
 
 ## History
 
@@ -63,7 +71,7 @@ through them, and the one that is picked is in the line to run or change. Escape
 there.
 
 They come from every window and stay in `~/.local/state/escapefromny/terminal-history` (or under
-`XDG_STATE_HOME`), which only you can read. It starts out as zsh's own history, read once. A command
+`XDG_STATE_HOME`), which only you can read. It starts out as your shell's own history, read once. A command
 typed with a space in front isn't kept. With `history = false` nothing is, and Up is the shell's.
 
 ## Scrolling

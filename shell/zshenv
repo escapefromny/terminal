@@ -22,41 +22,15 @@ fi
       REPLY="${1//(#m)[^a-zA-Z0-9_.\/ -]/%${(l:2::0:)$(( [##16] #MATCH ))}}"
     }
 
-    # Puts the git branch in REPLY, or nothing. Reads git's own files, since running git before
-    # every prompt would be felt.
-    _terminal_branch() {
-      builtin emulate -L zsh
-      builtin local folder=$PWD git head
-      REPLY=
-      while [[ ! -e "$folder/.git" ]]; do
-        [[ "$folder" == (/|.|) ]] && builtin return
-        folder="${folder:h}"
-      done
-      git="$folder/.git"
-      if [[ -f "$git" ]]; then
-        # A worktree or submodule, whose .git is a file saying where the real one is.
-        [[ -r "$git" ]] && builtin read -r git < "$git"
-        git="${git#gitdir: }"
-        [[ "$git" == /* ]] || git="$folder/$git"
-      fi
-      [[ -r "$git/HEAD" ]] && builtin read -r head < "$git/HEAD"
-      if [[ "$head" == "ref: refs/heads/"* && "$head" != *"/.invalid" ]]; then
-        REPLY="${head#ref: refs/heads/}"
-      fi
-    }
-
     _terminal_precmd() {
       builtin local exit_status=$?
       if (( ${+_terminal_running} )); then
         builtin unset _terminal_running
         builtin printf '\e]133;D;%d\a' $exit_status
       fi
-      builtin local REPLY folder
+      builtin local REPLY
       _terminal_encode "$PWD"
-      folder="$REPLY"
-      _terminal_branch
-      _terminal_encode "$REPLY"
-      builtin printf '\e]133;A;cwd=%s;branch=%s\a' "$folder" "$REPLY"
+      builtin printf '\e]133;A;cwd=%s\a' "$REPLY"
       _terminal_mark_prompt
       # Themes can rebuild the prompt in hooks of their own, so from now on this comes after them.
       if [[ "$precmd_functions[-1]" != _terminal_mark_prompt ]]; then

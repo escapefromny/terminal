@@ -9,6 +9,7 @@ use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::index::Column;
 use alacritty_terminal::term::TermMode;
 use alacritty_terminal::term::cell::Flags;
+use alacritty_terminal::vte::ansi::{Color, NamedColor, Rgb};
 
 use super::rows::{self, Place};
 use super::selection::{Spot, Unit};
@@ -40,6 +41,9 @@ impl<L: EventListener> Screen<L> {
         let mut end = rows::length(grid, last);
         if last == start.0 {
             end = end.min(self.before_right_prompt(cursor));
+        }
+        if self.is_suggestion(cursor, (last, end)) {
+            return Some((start, cursor));
         }
         // Spaces at the end look like nothing, but the cursor can be past them.
         Some((start, (last, end).max(cursor)))
@@ -78,6 +82,37 @@ impl<L: EventListener> Screen<L> {
             };
         }
         end
+    }
+
+    /// Whether all there is past the cursor is what the shell suggests to add. fish does that, as
+    /// does a popular addition to zsh. Moving into it would accept it. The only way to tell is that
+    /// it is fainter than what was typed.
+    fn is_suggestion(&self, cursor: Place, end: Place) -> bool {
+        let grid = self.term.grid();
+        let faint = |(row, column): Place| {
+            let cell = &rows::row(grid, row)[Column(column)];
+            cell.flags.contains(Flags::DIM) || is_faint(cell.fg)
+        };
+        let is_blank = |(row, column): Place| rows::row(grid, row)[Column(column)].c == ' ';
+        let after = self.text_at(cursor, end).into_iter();
+        let mut after = after
+            .map(|(place, _)| place)
+            .filter(|it| it.1 < grid.columns());
+        let mut after = after.by_ref().filter(|place| !is_blank(*place)).peekable();
+        let typed = cursor.1.checked_sub(1).map(|column| (cursor.0, column));
+        let typed_is_faint = typed.is_some_and(|place| !is_blank(place) && faint(place));
+        after.peek().is_some() && !typed_is_faint && after.all(faint)
+    }
+
+    /// The command that has just been entered, for a shell that can't say. Longer ones have the
+    /// shell's own prompts between their lines.
+    pub(super) fn command_on_screen(&self) -> Option<String> {
+        let start = self.input_start.filter(|_| self.at_prompt)?;
+        let last = self.cursor().0.checked_sub(1)?;
+        let grid = self.term.grid();
+        let is_one_line = start.0 <= last && (start.0..last).all(|row| rows::wraps(grid, row));
+        let text = is_one_line.then(|| rows::text(grid, start, (last, usize::MAX)))?;
+        (!text.trim().is_empty()).then_some(text)
     }
 
     /// Each character between two places, and where it is.
@@ -215,6 +250,18 @@ impl<L: EventListener> Screen<L> {
     }
 }
 
+/// Whether a color is one that things are written in to be out of the way: a gray that isn't bright.
+fn is_faint(color: Color) -> bool {
+    match color {
+        Color::Named(name) => matches!(name, NamedColor::BrightBlack | NamedColor::DimForeground),
+        Color::Indexed(index) => index == 8 || (235..=248).contains(&index),
+        Color::Spec(Rgb { r, g, b }) => {
+            let (most, least) = (r.max(g).max(b), r.min(g).min(b));
+            most <= 0xb4 && most - least <= 0x44
+        }
+    }
+}
+
 /// The spot between a cell and the one before it.
 pub(super) fn gap(block: BlockId, (row, column): Place) -> Spot {
     Spot {
@@ -222,5 +269,40 @@ pub(super) fn gap(block: BlockId, (row, column): Place) -> Spot {
         row,
         column: column.saturating_sub(1),
         right_half: column > 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn suggestions_are_known_by_their_color() {
+        let color = |hex: u32| {
+            let [_, r, g, b] = hex.to_be_bytes();
+            Color::Spec(Rgb { r, g, b })
+        };
+        // What fish, zsh-autosuggestions and some popular themes use.
+        for faint in [
+            Color::Named(NamedColor::BrightBlack),
+            Color::Indexed(8),
+            Color::Indexed(244),
+            color(0x555555),
+            color(0x6c7086),
+            color(0x6272a4),
+            color(0x7c6f64),
+        ] {
+            assert!(is_faint(faint), "{faint:?}");
+        }
+        for plain in [
+            Color::Named(NamedColor::Foreground),
+            Color::Named(NamedColor::Cyan),
+            Color::Indexed(2),
+            color(0xf8f8f2),
+            color(0x00afff),
+            color(0xff5555),
+        ] {
+            assert!(!is_faint(plain), "{plain:?}");
+        }
     }
 }

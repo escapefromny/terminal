@@ -192,6 +192,7 @@ impl Session {
         let options = Options {
             shell: options
                 .command
+                .or_else(|| shell_integration::command(shell.as_deref()))
                 .map(|(program, args)| Shell::new(program, args)),
             working_directory: options.working_directory,
             drain_on_exit: true,

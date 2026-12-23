@@ -37,6 +37,7 @@ impl<L: EventListener> Screen<L> {
     /// Makes the blocks of a recording, followed by a line that sets them apart from new ones. Only
     /// for a screen that has shown nothing yet.
     pub fn play(&mut self, recording: &str, note: &str) {
+        self.is_playing = true;
         let mut feed = Feed::default();
         feed.write(self, recording.as_bytes());
         self.finish_block();
@@ -48,6 +49,7 @@ impl<L: EventListener> Screen<L> {
         // The shell starts out with a style of its own.
         feed.write(self, b"\x1b[0m");
         // None of it happened now.
+        self.is_playing = false;
         self.started.clear();
         self.at_prompt = false;
         self.input_start = None;

@@ -17,6 +17,8 @@ pub struct Whereabouts {
 pub enum Mark {
     /// The shell is about to draw its prompt.
     PromptStart(Whereabouts),
+    /// The folder the shell is in, which it can say apart from its prompt.
+    Folder(Option<String>),
     /// The prompt ends here, and what is typed at it begins.
     PromptEnd,
     /// The shell is about to run a command.
@@ -119,6 +121,9 @@ fn shell_mark(osc: &[u8]) -> Option<Mark> {
     if osc == b"7133;note" {
         return Some(Mark::Note);
     }
+    if let Some(url) = osc.strip_prefix(b"7;") {
+        return Some(Mark::Folder(local_folder(url)));
+    }
     let mut fields = osc.strip_prefix(b"133;")?.split(|&byte| byte == b';');
     match fields.next()? {
         b"A" => {
@@ -153,6 +158,19 @@ fn shell_mark(osc: &[u8]) -> Option<Mark> {
         }
         _ => None,
     }
+}
+
+/// The folder in `file://host/folder`, unless that is on another computer.
+fn local_folder(url: &[u8]) -> Option<String> {
+    let rest = url.strip_prefix(b"file://")?;
+    let (host, folder) = rest.split_at(rest.iter().position(|&byte| byte == b'/')?);
+    let host = std::str::from_utf8(host).ok()?;
+    // Either can be given with a domain or without.
+    let first = |name: &str| name.split('.').next().unwrap_or_default().to_lowercase();
+    let ours = rustix::system::uname();
+    let ours = first(&ours.nodename().to_string_lossy());
+    let is_local = ["", "localhost", &ours].contains(&first(host).as_str());
+    is_local.then(|| percent_decode(folder))
 }
 
 pub fn percent_encode(text: &str) -> String {
@@ -258,6 +276,28 @@ mod tests {
             scan("\x1b]133;A;cwd=/tmp;branch=\x07"),
             [at(Some("/tmp"), None)]
         );
+    }
+
+    #[test]
+    fn a_folder_can_come_by_itself() {
+        let ours = rustix::system::uname();
+        let ours = ours.nodename().to_string_lossy();
+        for host in [
+            "",
+            "localhost",
+            &ours,
+            &format!("{}.lan", ours.to_uppercase()),
+        ] {
+            assert_eq!(
+                scan(&format!("\x1b]7;file://{host}/a%20b/%C3%A9\x07")),
+                [Mark::Folder(Some("/a b/é".into()))],
+                "{host}"
+            );
+        }
+        for other in ["file://some-other-computer/usr", "file://", "/usr", ""] {
+            let marks = scan(&format!("\x1b]7;{other}\x07"));
+            assert_eq!(marks, [Mark::Folder(None)], "{other}");
+        }
     }
 
     #[test]

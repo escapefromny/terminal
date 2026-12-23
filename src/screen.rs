@@ -14,8 +14,8 @@ use alacritty_terminal::term::cell::Cell;
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::CursorStyle;
 
-use crate::history::{self, Entry};
-use crate::marks::{Mark, Whereabouts};
+use crate::history::Entry;
+use crate::marks::Whereabouts;
 
 mod command;
 pub mod dock;
@@ -23,6 +23,7 @@ pub mod extend;
 pub mod filter;
 pub mod find;
 mod input;
+mod marking;
 pub mod pinned;
 mod recording;
 pub mod rows;
@@ -143,6 +144,10 @@ pub struct Screen<L> {
     at_prompt: bool,
     /// Where what is typed at the prompt begins, if the shell says.
     input_start: Option<rows::Place>,
+    /// Where the shell says it is, if it does that apart from its prompt.
+    folder: Option<String>,
+    /// Whether output is from an earlier session, so that nothing in it says how things are now.
+    is_playing: bool,
     /// Commands that have started, for the history to take.
     started: Vec<Entry>,
     /// Whether to keep the prompt at the bottom of the view.
@@ -182,6 +187,8 @@ impl<L: EventListener> Screen<L> {
             running: false,
             at_prompt: false,
             input_start: None,
+            folder: None,
+            is_playing: false,
             started: Vec::new(),
             pins_prompt: false,
             cleared_at: (0, 0),
@@ -248,70 +255,6 @@ impl<L: EventListener> Screen<L> {
         }
         let cursor = grid.history_size() + grid.cursor.point.line.0 as usize;
         rows::used(grid).max(cursor + 1)
-    }
-
-    /// Acts on something the program sent, once the emulator has processed it.
-    pub fn mark(&mut self, mark: Mark) {
-        if self.is_full_screen() {
-            return;
-        }
-        match mark {
-            Mark::PromptStart(whereabouts) => {
-                self.marked = true;
-                self.finish_block();
-                self.at_prompt = true;
-                self.input_start = None;
-                self.live.whereabouts = whereabouts;
-            }
-            Mark::Note => {
-                self.finish_block();
-                self.live.note = true;
-            }
-            Mark::PromptEnd => {
-                let grid = self.term.grid();
-                let point = grid.cursor.point;
-                let row = grid.history_size() + point.line.0 as usize;
-                self.input_start = Some((row, point.column.0));
-            }
-            Mark::CommandStart { command } => {
-                if let Some(command) = &command {
-                    self.started.push(Entry {
-                        command: command.clone(),
-                        time: Some(history::now()),
-                        folder: self.live.whereabouts.folder.clone(),
-                    });
-                }
-                let grid = self.term.grid();
-                self.live.command = command;
-                self.live.output_row = grid.history_size() + grid.cursor.point.line.0 as usize;
-                self.running = true;
-                self.at_prompt = false;
-            }
-            Mark::CommandEnd { exit } => {
-                if self.running {
-                    self.live.exit = exit;
-                    self.running = false;
-                }
-            }
-            Mark::ScreenCleared => {
-                // At a prompt, all that was pushed out of view is the prompt being redrawn.
-                if self.marked && !self.running {
-                    self.term.grid_mut().clear_history();
-                    self.input_start = None;
-                }
-                self.cleared(self.term.grid().history_size());
-            }
-            Mark::HistoryCleared => {
-                self.finished.clear();
-                self.live.output_row = 0;
-                self.input_start = None;
-                self.cleared(0);
-            }
-        }
-    }
-
-    pub fn take_started(&mut self) -> Vec<Entry> {
-        std::mem::take(&mut self.started)
     }
 
     /// The command that is running, if the shell says there is one.

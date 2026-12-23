@@ -156,3 +156,28 @@ fn what_comes_after_the_note_is_not_dim_like_it() {
     let live = screen.block(screen.count() - 1);
     assert_eq!(rows::row(live.grid, 0)[Column(0)].flags, Flags::empty());
 }
+
+#[test]
+fn where_things_ran_is_not_looked_up_again() {
+    let root = std::env::temp_dir().join(format!("terminal-played-{}", std::process::id()));
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    std::fs::write(root.join(".git/HEAD"), "ref: refs/heads/now\n").unwrap();
+    let mut shell = Shell::new();
+    // The way fish says it, which then holds for every prompt until it says otherwise.
+    shell.write(&format!("\x1b]7;file://{}\x07", root.display()));
+    shell.run("one", "", 0);
+    shell.run("two", "", 0);
+    let whereabouts = |screen: &Screen<VoidListener>, index| {
+        let whereabouts = screen.block(index).info.whereabouts.clone();
+        (whereabouts.folder.map(Into::into), whereabouts.branch)
+    };
+    let expected = (Some(root.clone()), Some("now".to_owned()));
+    let live = shell.screen.count() - 1;
+    assert_eq!(whereabouts(&shell.screen, live - 1), expected);
+    assert_eq!(whereabouts(&shell.screen, live), expected);
+
+    let recording = shell.screen.record(1000).replace("branch=now", "branch=");
+    let played = played(&recording, 60);
+    assert_eq!(whereabouts(&played, live - 1), (Some(root.clone()), None));
+    std::fs::remove_dir_all(&root).unwrap();
+}

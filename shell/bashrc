@@ -1,0 +1,151 @@
+# Marks where each prompt and command begins and ends, so the terminal can show them as blocks.
+#
+# bash reads this in place of the user's own .bashrc because the terminal starts it with --rcfile.
+# The user's startup files come first, as if this weren't here. It has to work with bash 3.2, which
+# macOS still has.
+
+if [[ -n "${TERMINAL_LOGIN-}" ]]; then
+  # bash ignores --rcfile in a login shell, so this does what one would.
+  builtin unset TERMINAL_LOGIN
+  if [[ -r /etc/profile ]]; then builtin source /etc/profile; fi
+  if [[ -r ~/.bash_profile ]]; then
+    builtin source ~/.bash_profile
+  elif [[ -r ~/.bash_login ]]; then
+    builtin source ~/.bash_login
+  elif [[ -r ~/.profile ]]; then
+    builtin source ~/.profile
+  fi
+elif [[ -r ~/.bashrc ]]; then
+  builtin source ~/.bashrc
+fi
+
+# Percent-encodes $1, one byte at a time, into REPLY.
+_terminal_encode() {
+  builtin local LC_ALL=C text="$1" plain code
+  REPLY=
+  while [[ -n "$text" ]]; do
+    plain="${text%%[^a-zA-Z0-9_./ -]*}"
+    REPLY+="$plain"
+    text="${text:${#plain}}"
+    if [[ -n "$text" ]]; then
+      builtin printf -v code %d "'${text:0:1}"
+      # Some versions count bytes past 127 as negative.
+      builtin printf -v code '%%%02X' $(( code & 255 ))
+      REPLY+="$code"
+      text="${text:1}"
+    fi
+  done
+}
+
+# Splits the newest entry of the history into its number and its text.
+_terminal_history() {
+  builtin local entry
+  entry="$(HISTTIMEFORMAT= builtin history 1)"
+  entry="${entry#"${entry%%[! ]*}"}"
+  number="${entry%%[!0-9]*}"
+  command="${entry#"$number"}"
+  # Past a mark for entries that were changed, and a space.
+  command="${command:2}"
+}
+
+# Before a command runs.
+_terminal_preexec() {
+  builtin local REPLY number command
+  _terminal_history
+  if [[ "$number" == "${_terminal_number-}" ]]; then
+    # It was kept out of the history, so what is there is an earlier one. The terminal can read the
+    # command off the screen.
+    builtin printf '\e]133;C\a'
+  else
+    _terminal_encode "$command"
+    builtin printf '\e]133;C;cmdline_url=%s\a' "$REPLY"
+  fi
+}
+
+# Before anything else that happens ahead of a prompt, so that whatever other hooks print belongs to
+# the new block. They still see the command's own exit code.
+_terminal_precmd() {
+  builtin local exit_status=$? REPLY
+  if [[ -n "${_terminal_running-}" ]]; then
+    _terminal_running=
+    builtin printf '\e]133;D;%d\a' "$exit_status"
+  fi
+  _terminal_encode "$PWD"
+  builtin printf '\e]133;A;cwd=%s\a' "$REPLY"
+  builtin return "$exit_status"
+}
+
+# After everything else, as themes build the prompt in hooks of their own.
+_terminal_prompt() {
+  builtin local exit_status=$? number command
+  # Has the prompt say where it ends and what is typed begins. A lone backslash at its end would
+  # swallow the start of that.
+  if [[ "$PS1" != *'133;B'* ]] && [[ "$PS1" != *\\ || "$PS1" == *\\\\ ]]; then
+    PS1+='\[\e]133;B\a\]'
+  fi
+  _terminal_history
+  _terminal_number="$number"
+  # What was added after this runs next, and isn't the user's command. So if there is any, one is
+  # let go by. Only bash 3.2 looks at this.
+  _terminal_hook && _terminal_ready=1
+  builtin return "$exit_status"
+}
+
+# Puts our hooks around the others, and succeeds if they already were.
+_terminal_hook() {
+  builtin local newline=$'\n' hooks count rest hook
+  hooks=("${PROMPT_COMMAND[@]-}")
+  count=${#hooks[@]}
+  if (( count > 1 )); then
+    if [[ "${hooks[0]}" == _terminal_precmd && "${hooks[count - 1]}" == _terminal_prompt ]]; then
+      builtin return 0
+    fi
+    rest=()
+    for hook in "${hooks[@]}"; do
+      if [[ "$hook" != _terminal_precmd && "$hook" != _terminal_prompt ]]; then
+        rest+=("$hook")
+      fi
+    done
+    PROMPT_COMMAND=(_terminal_precmd ${rest[@]+"${rest[@]}"} _terminal_prompt)
+  elif [[ "${PROMPT_COMMAND-}" != "_terminal_precmd$newline"*"${newline}_terminal_prompt" ]]; then
+    # Something can have been added right after ours, with a semicolon between.
+    rest="${PROMPT_COMMAND-}"
+    rest="${rest//_terminal_precmd/:}"
+    rest="${rest//_terminal_prompt/:}"
+    rest="${rest#":$newline"}"
+    rest="${rest%"$newline:"}"
+    PROMPT_COMMAND="_terminal_precmd$newline$rest${newline}_terminal_prompt"
+  else
+    builtin return 0
+  fi
+  builtin return 1
+}
+
+_terminal_hook
+# A shell started from this one doesn't have the functions that these name.
+builtin export -n PROMPT_COMMAND PS0
+
+if (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )); then
+  # What this prints comes from a process of its own, which can't leave a note here. The arithmetic
+  # can, and takes nothing from an empty text.
+  _terminal_none=
+  PS0='${_terminal_none:$((_terminal_running=1)):0}$(_terminal_preexec)'"${PS0-}"
+else
+  # Runs before every command, of which the first after a prompt is the one.
+  _terminal_debug() {
+    if [[ -n "${_terminal_ready-}" && -z "${COMP_LINE-}" ]]; then
+      _terminal_ready=
+      if [[ "$BASH_COMMAND" != _terminal_precmd ]]; then
+        _terminal_running=1
+        _terminal_preexec
+      fi
+    fi
+    # Leaves $_ as it was.
+    builtin : "$1"
+  }
+  # Along with what the user has there.
+  builtin eval "_terminal_trap=($(builtin trap -p DEBUG))"
+  builtin trap "_terminal_debug \"\$_\"
+${_terminal_trap[2]-}" DEBUG
+  builtin unset _terminal_trap
+fi
