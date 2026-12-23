@@ -56,11 +56,14 @@ always. We send it the arrow keys and backspaces that do the same.
 
 | Mac | Elsewhere | |
 |---|---|---|
-| Cmd-A | Ctrl-Shift-A | Select all that is typed, as a triple click does |
-| Cmd-X | Ctrl-Shift-X | Cut |
+| Cmd-A | Ctrl-A, Ctrl-Shift-A | Select all that is typed, as a triple click does |
+| Cmd-X | Ctrl-X, Ctrl-Shift-X | Cut |
 | Shift-Left, Shift-Right | Shift-Left, Shift-Right | Select more or less |
 | Option-Shift-Left, -Right | Ctrl-Shift-Left, -Right | The same by words |
 | Shift-Up, Shift-Down | Shift-Up, Shift-Down | Select to the start or end, as Cmd-Shift-Left and -Right do on the Mac |
+
+Ctrl-A and Ctrl-X still go to the shell or program when there is nothing typed to select, or none of
+it is selected. Home goes to the start of the line, as Ctrl-A does in other terminals.
 
 This needs a shell that marks where its prompt ends (OSC 133;B).
 

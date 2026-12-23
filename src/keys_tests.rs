@@ -158,6 +158,18 @@ fn control_v_pastes_where_nothing_else_needs_it() {
 }
 
 #[test]
+fn control_edits_text_only_off_the_mac() {
+    let is = |keys, letter, style| is_edit(&Keystroke::parse(keys).unwrap(), letter, style);
+    assert!(is("ctrl-a", "a", KeyStyle::Pc));
+    assert!(is("ctrl-x", "x", KeyStyle::Pc));
+    assert!(!is("ctrl-x", "a", KeyStyle::Pc));
+    assert!(!is("ctrl-a", "a", KeyStyle::Mac));
+    for keys in ["a", "ctrl-shift-a", "ctrl-alt-a", "cmd-a"] {
+        assert!(!is(keys, "a", KeyStyle::Pc), "{keys}");
+    }
+}
+
+#[test]
 fn a_line_is_replaced_from_its_end() {
     let replaced = |line, text, mode| String::from_utf8(replace_line(line, text, mode)).unwrap();
     let none = TermMode::empty();

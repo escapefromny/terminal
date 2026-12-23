@@ -188,6 +188,11 @@ pub fn is_paste(keystroke: &Keystroke, full_screen: bool, style: KeyStyle) -> bo
     style == KeyStyle::Pc && !full_screen && is_control(keystroke, "v")
 }
 
+/// Whether a key is Ctrl and a letter that edits text on a PC. The Mac has Cmd for that.
+pub fn is_edit(keystroke: &Keystroke, letter: &str, style: KeyStyle) -> bool {
+    style == KeyStyle::Pc && is_control(keystroke, letter)
+}
+
 /// Prepares pasted text for the program that will receive it.
 pub fn encode_paste(text: &str, mode: TermMode) -> Vec<u8> {
     if mode.contains(TermMode::BRACKETED_PASTE) {

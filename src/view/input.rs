@@ -3,6 +3,7 @@
 use gpui::{Context, KeyDownEvent, Keystroke, Window};
 
 use super::{Cut, SelectInput, TerminalView};
+use crate::keys::{self, KeyStyle};
 use crate::screen::extend::Reach;
 use crate::screen::selection::Spot;
 
@@ -41,6 +42,24 @@ impl TerminalView {
         is_ours
     }
 
+    /// Handles Ctrl-A and Ctrl-X as other programs on a PC do, returning whether it was one with
+    /// something to do. Otherwise they are the shell's or the running program's.
+    pub(super) fn edit_as_pc(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
+        let is = |letter| keys::is_edit(&event.keystroke, letter, KeyStyle::NATIVE);
+        if is("a") {
+            let is_ours = self.session.screen.lock().select_input();
+            if is_ours {
+                cx.notify();
+            }
+            return is_ours;
+        }
+        let is_ours = is("x") && self.session.screen.lock().has_selected_input();
+        if is_ours {
+            self.cut_selected(cx);
+        }
+        is_ours
+    }
+
     /// Handles a key that selects text, returning whether it was one. At a prompt they never go to
     /// the shell, which takes most of them for text.
     pub(super) fn select_by_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
@@ -70,6 +89,10 @@ impl TerminalView {
     }
 
     pub(super) fn cut(&mut self, _: &Cut, _: &mut Window, cx: &mut Context<Self>) {
+        self.cut_selected(cx);
+    }
+
+    fn cut_selected(&mut self, cx: &mut Context<Self>) {
         if self.copy_selection(cx) {
             let keys = self.erase_selected();
             self.type_bytes(keys, cx);

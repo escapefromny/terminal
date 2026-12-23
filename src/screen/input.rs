@@ -211,6 +211,11 @@ impl<L: EventListener> Screen<L> {
         (from < to).then_some((from, to))
     }
 
+    /// Whether any text at the prompt is selected.
+    pub fn has_selected_input(&self) -> bool {
+        self.selected_input().is_some()
+    }
+
     /// What to send to remove the selected text, if it is text at the prompt. That lets go of it.
     pub fn erase_selected(&mut self) -> Option<Vec<u8>> {
         let (from, to) = self.selected_input()?;

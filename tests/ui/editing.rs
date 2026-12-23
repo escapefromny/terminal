@@ -31,9 +31,17 @@ fn open_line<'a>(
     name: &str,
     cx: &'a mut TestAppContext,
 ) -> (Entity<Workspace>, Keys, &'a mut VisualTestContext) {
+    open_script(name, LINE, cx)
+}
+
+fn open_script<'a>(
+    name: &str,
+    script: &str,
+    cx: &'a mut TestAppContext,
+) -> (Entity<Workspace>, Keys, &'a mut VisualTestContext) {
     let file = format!("terminal-keys-{name}-{}", std::process::id());
     let keys = Keys(std::env::temp_dir().join(file));
-    let script = LINE.replace("KEYS", &format!("'{}'", keys.0.display()));
+    let script = script.replace("KEYS", &format!("'{}'", keys.0.display()));
     let (workspace, cx) = open(&script, cx);
     wait_for_text(&workspace, "world", cx);
     cx.update(|window, _| window.refresh());
@@ -84,6 +92,47 @@ fn everything_can_be_selected_and_cut(cx: &mut TestAppContext) {
     cx.dispatch_action(Cut);
     assert_eq!(clipboard(cx).as_deref(), Some("hello world"));
     keys.wait(&"^?".repeat(11), cx);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn control_a_and_x_select_and_cut_as_on_a_pc(cx: &mut TestAppContext) {
+    let (workspace, keys, cx) = open_line("pc", cx);
+    cx.simulate_keystrokes("ctrl-a");
+    active(&workspace, cx).read_with(cx, |view, _| {
+        let selected = view.session().screen.lock().selected_text();
+        assert_eq!(selected.as_deref(), Some("hello world"));
+    });
+    cx.simulate_keystrokes("ctrl-x");
+    assert_eq!(clipboard(cx).as_deref(), Some("hello world"));
+    keys.wait(&"^?".repeat(11), cx);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn control_x_is_the_shells_when_nothing_typed_is_selected(cx: &mut TestAppContext) {
+    let (_, keys, cx) = open_line("pc-x", cx);
+    cx.simulate_keystrokes("ctrl-x");
+    keys.wait("^X", cx);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn control_a_and_x_are_a_running_programs(cx: &mut TestAppContext) {
+    let script = LINE.replace(r"\033]133;B\007", "");
+    assert_ne!(script, LINE);
+    let (_, keys, cx) = open_script("pc-program", &script, cx);
+    drag(2, 7, cx);
+    cx.simulate_keystrokes("ctrl-x ctrl-a");
+    keys.wait("^X^A", cx);
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn control_a_and_x_are_the_shells_on_the_mac(cx: &mut TestAppContext) {
+    let (_, keys, cx) = open_line("mac", cx);
+    cx.simulate_keystrokes("ctrl-a ctrl-x");
+    keys.wait("^A^X", cx);
 }
 
 #[gpui::test]
