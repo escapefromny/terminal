@@ -12,6 +12,12 @@ use gpui::{
 
 mod outside;
 
+/// Rounds to whole pixels of the screen, the way that layout and painting do. At a scale like 4/3
+/// few lengths are whole already, and sums of them end up a pixel off unless each is rounded first.
+pub fn whole_pixels(length: Pixels, scale: f32) -> Pixels {
+    (length * scale - px(0.5)).ceil() / scale
+}
+
 /// Room for the shadow around the window.
 const MARGIN: Pixels = px(40.0);
 
@@ -36,25 +42,27 @@ const EDGES: [ResizeEdge; 8] = [
 ];
 
 /// Which edges are ours to draw.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct WindowFrame {
     /// `None` when the system draws the frame.
     tiling: Option<Tiling>,
+    /// The margin of a free edge, in whole pixels of the screen as layout has it.
+    margin: Pixels,
 }
 
 impl WindowFrame {
     pub fn of(window: &Window) -> Self {
-        match window.window_decorations() {
-            Decorations::Server => Self { tiling: None },
-            Decorations::Client { tiling } => Self {
-                tiling: Some(tiling),
-            },
-        }
+        let tiling = match window.window_decorations() {
+            Decorations::Server => None,
+            Decorations::Client { tiling } => Some(tiling),
+        };
+        let margin = whole_pixels(MARGIN, window.scale_factor());
+        Self { tiling, margin }
     }
 
     /// The space between the surface and the window.
     pub fn margins(&self) -> Edges<Pixels> {
-        let margin = |tiled: bool| if tiled { px(0.0) } else { MARGIN };
+        let margin = |tiled: bool| if tiled { px(0.0) } else { self.margin };
         self.tiling.map_or(Edges::default(), |tiling| Edges {
             top: margin(tiling.top),
             right: margin(tiling.right),
@@ -158,7 +166,14 @@ impl WindowFrame {
             .pb(margins.bottom)
             .pl(margins.left)
             .when(see_through, |frame| {
-                frame.child(outside::shadow_around(margins, corners, shadow(active)))
+                let place = outside::Place::default();
+                let shadow = outside::shadow_around(place.clone(), corners, shadow(active));
+                frame
+                    .on_children_prepainted(move |children, _, _| {
+                        // The contents come last.
+                        place.set(children.last().copied().unwrap_or_default());
+                    })
+                    .child(shadow)
             })
             .children(grips)
             .child(contents)
@@ -248,6 +263,7 @@ mod tests {
                 right,
                 bottom,
             }),
+            margin: MARGIN,
         }
     }
 
@@ -301,10 +317,20 @@ mod tests {
 
     #[test]
     fn a_system_frame_is_left_alone() {
-        let frame = WindowFrame { tiling: None };
+        let frame = WindowFrame::default();
         assert_eq!(frame.inner_size(SURFACE), SURFACE);
         assert_eq!(frame.corners(), Corners::default());
         assert!(!frame.can_resize(ResizeEdge::Top));
+    }
+
+    #[test]
+    fn lengths_are_rounded_to_pixels_of_the_screen() {
+        let pixels = |length, scale| f32::from(whole_pixels(px(length), scale) * scale).round();
+        assert_eq!(pixels(40.0, 1.333_333_4), 53.0);
+        assert_eq!(pixels(1040.0, 1.333_333_4), 1387.0);
+        // Halfway goes down, as it does in gpui.
+        assert_eq!(pixels(1.0, 1.5), 1.0);
+        assert_eq!(whole_pixels(px(40.0), 2.0), px(40.0));
     }
 
     #[test]

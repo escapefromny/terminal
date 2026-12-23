@@ -2,6 +2,7 @@
 
 use super::*;
 use gpui::{Decorations, Tiling};
+use terminal::workspace::{SplitDown, SplitRight};
 
 fn tile(tiling: Tiling, cx: &mut VisualTestContext) {
     let handle = cx.window_handle();
@@ -61,4 +62,31 @@ fn the_frame_goes_around_everything(cx: &mut TestAppContext) {
     tile(Tiling::tiled(), cx);
     assert!(cx.debug_bounds("grip-right").is_none());
     assert_eq!(columns(cx), unframed);
+}
+
+#[gpui::test]
+fn panes_reach_the_edges_of_the_window_at_any_scale(cx: &mut TestAppContext) {
+    let (_, cx) = open_with("sleep 60", ButtonSource::Drawn, cx);
+    cx.dispatch_action(SplitRight);
+    cx.dispatch_action(SplitDown);
+    for scale in [1.0, 1.25, 1.333_333_4, 1.5, 1.666_666_6, 1.75, 2.0] {
+        for width in [1040.0, 1041.0, 1043.0] {
+            cx.simulate_resize(gpui::size(px(width), px(width - 339.0)));
+            cx.simulate_scale_factor_change(scale);
+            tile(Tiling::default(), cx);
+            // In pixels of the screen.
+            let mut edges = |name: &'static str| {
+                let bounds = cx.debug_bounds(name).unwrap();
+                let whole = |at: Pixels| f32::from(at * scale).round() as i32;
+                let (from, to) = (bounds.origin.map(whole), bounds.bottom_right().map(whole));
+                (from.x, from.y, to.x, to.y)
+            };
+            let at = format!("{width} at {scale}");
+            let window = edges("window");
+            let (first, second, third) = (edges("pane-0"), edges("pane-1"), edges("pane-2"));
+            assert_eq!((first.0, first.3), (window.0, window.3), "{at}");
+            assert_eq!((second.2, third.2), (window.2, window.2), "{at}");
+            assert_eq!(third.3, window.3, "{at}");
+        }
+    }
 }

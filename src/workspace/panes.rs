@@ -18,7 +18,7 @@ use crate::settings;
 use crate::settings_view::SettingsView;
 use crate::title_bar;
 use crate::view::TerminalView;
-use crate::window_frame::WindowFrame;
+use crate::window_frame::{WindowFrame, whole_pixels};
 
 /// Shows which pane has the keyboard.
 const ACTIVE_LINE: Pixels = px(2.0);
@@ -33,8 +33,10 @@ pub(super) enum Start {
 impl Workspace {
     /// The space below the tab bar. Panes are placed relative to it.
     pub(super) fn pane_area(window: &Window) -> Bounds<Pixels> {
-        let inner = WindowFrame::of(window).inner_size(window.viewport_size());
-        let height = (inner.height - title_bar::HEIGHT).max(px(0.0));
+        let whole = |length| whole_pixels(length, window.scale_factor());
+        let surface = window.viewport_size().map(whole);
+        let inner = WindowFrame::of(window).inner_size(surface);
+        let height = (inner.height - whole(title_bar::HEIGHT)).max(px(0.0));
         Bounds::new(point(px(0.0), px(0.0)), size(inner.width, height))
     }
 
@@ -249,7 +251,11 @@ impl Workspace {
         let mut shown: Vec<AnyElement> = Vec::new();
         let layout = terminals.panes.layout(Self::pane_area(window));
         for (id, bounds) in &layout.panes {
-            let pane = place(*bounds).children(terminals.view(*id).cloned());
+            // By its edges, so that it meets its neighbors and the edge of the window.
+            let whole = |at| whole_pixels(at, window.scale_factor());
+            let bounds =
+                Bounds::from_corners(bounds.origin.map(whole), bounds.bottom_right().map(whole));
+            let pane = place(bounds).children(terminals.view(*id).cloned());
             let pane = pane.debug_selector({
                 let index = shown.len();
                 move || format!("pane-{index}")
