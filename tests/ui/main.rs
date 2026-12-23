@@ -12,6 +12,7 @@ mod new_tab;
 mod new_window;
 mod panes;
 mod pinned;
+mod restore;
 mod scrolling;
 #[path = "settings.rs"]
 mod settings_tab;

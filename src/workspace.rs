@@ -11,9 +11,10 @@ use gpui::{
     Styled, Window, actions, div, prelude::*,
 };
 
-use crate::app::{Quit, open_window};
+use crate::app::{Place, Quit, open_window};
 use crate::palette::Palette;
 use crate::panes::{Axis, Divider, Side};
+use crate::restore::WindowState;
 use crate::session::SessionOptions;
 use crate::settings;
 use crate::tab_drag::BarDrag;
@@ -29,11 +30,13 @@ mod dividers;
 mod dragging;
 mod gear;
 mod panes;
+mod saving;
 mod tab;
 mod tab_bar;
 mod tabs_in_bar;
 
 use closing::Target;
+use saving::Recorded;
 use tab::{Tab, TabId};
 
 actions!(
@@ -82,6 +85,8 @@ pub struct Workspace {
     strip_scroll: ScrollHandle,
     /// When a drag last scrolled the strip, while it is doing so.
     drag_scrolled: Option<Instant>,
+    /// What was last saved of each terminal.
+    recorded: Recorded,
 }
 
 impl Workspace {
@@ -90,6 +95,17 @@ impl Workspace {
     pub fn new(
         options: SessionOptions,
         button_source: ButtonSource,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::opening(options, button_source, None, window, cx)
+    }
+
+    /// Opens with the tabs that a window had before, if this is one that is coming back.
+    pub fn opening(
+        options: SessionOptions,
+        button_source: ButtonSource,
+        before: Option<WindowState>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -108,6 +124,7 @@ impl Workspace {
             strip_bounds: Rc::default(),
             strip_scroll: ScrollHandle::new(),
             drag_scrolled: None,
+            recorded: Recorded::new(),
         };
         cx.observe_button_layout_changed(window, |_, _, cx| cx.notify())
             .detach();
@@ -124,11 +141,16 @@ impl Workspace {
         // The system closes the window itself if this says it may.
         window.on_window_should_close(cx, move |window, cx| {
             this.update(cx, |workspace, cx| {
+                workspace.save(window, cx);
                 workspace.may_close(Target::Window, window, cx)
             })
             .unwrap_or(true)
         });
-        workspace.open_tab(window, cx);
+        match before {
+            Some(before) => workspace.bring_back(before, window, cx),
+            None => workspace.open_tab(window, cx),
+        }
+        Self::keep_saving(window, cx);
         workspace
     }
 
@@ -234,7 +256,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|workspace, _: &NewWindow, window, cx| {
                 let session = workspace.next_session(cx);
                 let from = window.bounds().origin;
-                open_window(session, workspace.button_source, Some(from), cx);
+                open_window(session, workspace.button_source, Place::Beside(from), cx);
             }))
             .on_action(cx.listener(|workspace, _: &NewTab, window, cx| {
                 workspace.open_tab(window, cx);

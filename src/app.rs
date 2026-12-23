@@ -4,6 +4,7 @@ use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, actions};
 
 use crate::history;
 use crate::prompt;
+use crate::restore;
 use crate::session::SessionOptions;
 use crate::settings::{self, Settings};
 use crate::title_bar::ButtonSource;
@@ -20,8 +21,8 @@ use crate::workspace::{
 mod window;
 
 use window::APP_NAME;
-pub(crate) use window::open_window;
 pub use window::{APP_ID, window_size};
+pub(crate) use window::{Place, open_window};
 
 actions!(app, [Quit, LargerText, SmallerText, UsualTextSize]);
 
@@ -35,7 +36,8 @@ pub fn run() {
             history::install(path, cx);
         }
         handle_text_size(cx);
-        cx.on_window_closed(|cx, _| {
+        cx.on_window_closed(|cx, id| {
+            restore::closed(id, cx);
             if cx.windows().is_empty() {
                 cx.quit();
             }
@@ -47,15 +49,33 @@ pub fn run() {
         }
         bind_keys(cx);
         set_menus(cx);
-        open_window(first_session(), ButtonSource::NATIVE, None, cx);
+        open_windows(cx);
         cx.activate(true);
     });
+}
+
+/// Opens the windows there were the last time, or else a new one.
+fn open_windows(cx: &mut App) {
+    let folder = restore::default_folder();
+    let before = folder.map_or_else(Vec::new, |folder| restore::install(&folder, cx));
+    cx.on_app_quit(|cx| {
+        restore::quit(cx);
+        async {}
+    })
+    .detach();
+    if before.is_empty() {
+        open_window(first_session(), ButtonSource::NATIVE, Place::Middle, cx);
+    }
+    for window in before {
+        let place = Place::Again(Box::new(window));
+        open_window(first_session(), ButtonSource::NATIVE, place, cx);
+    }
 }
 
 /// Handles what can be asked for while no window has the keyboard, as from the Mac's dock.
 pub fn handle_without_window(cx: &mut App) {
     cx.on_action(|_: &NewWindow, cx| {
-        open_window(first_session(), ButtonSource::NATIVE, None, cx);
+        open_window(first_session(), ButtonSource::NATIVE, Place::Middle, cx);
     });
     cx.on_action(|_: &Quit, cx| {
         let mut windows = cx.windows().into_iter();

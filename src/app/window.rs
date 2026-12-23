@@ -6,6 +6,7 @@ use gpui::{
 };
 
 use crate::element::{cell_size, view_size};
+use crate::restore::WindowState;
 use crate::session::SessionOptions;
 use crate::settings;
 use crate::title_bar::{self, ButtonSource};
@@ -53,15 +54,28 @@ fn beside(
     fits.then_some(bounds)
 }
 
-/// Opens a window with one tab. `from` is where the window it was asked for in is. Desktops other
-/// than the Mac find a place for it themselves.
+/// Where a window goes. Desktops other than the Mac find a place for it themselves.
+pub(crate) enum Place {
+    Middle,
+    /// Next to the window it was asked for in, which is here.
+    Beside(Point<Pixels>),
+    /// Where it was before, with what it had in it.
+    Again(Box<WindowState>),
+}
+
+/// Opens a window with one tab, or with those it had before.
 pub(crate) fn open_window(
     session: SessionOptions,
     buttons: ButtonSource,
-    from: Option<Point<Pixels>>,
+    place: Place,
     cx: &mut App,
 ) {
     let surface = WindowFrame::surface_for(window_size(cx));
+    let (from, before) = match place {
+        Place::Middle => (None, None),
+        Place::Beside(from) => (Some(from), None),
+        Place::Again(state) => (None, Some(*state)),
+    };
     let bounds = from
         .and_then(|from| {
             // Not always the main screen, but the one that window is on.
@@ -69,6 +83,13 @@ pub(crate) fn open_window(
             let mut screens = displays.map(|display| display.bounds());
             let screen = screens.find(|screen| screen.contains(&from))?;
             beside(from, surface, screen)
+        })
+        .or_else(|| {
+            // Unless that screen is gone.
+            let bounds = before.as_ref()?.bounds?;
+            let displays = cx.displays().into_iter();
+            let mut screens = displays.map(|display| display.bounds());
+            screens.any(|it| it.intersects(&bounds)).then_some(bounds)
         })
         .unwrap_or_else(|| Bounds::centered(None, surface, cx));
     let opening = cx.open_window(
@@ -87,7 +108,7 @@ pub(crate) fn open_window(
             window_min_size: Some(MIN_SIZE),
             ..WindowOptions::default()
         },
-        move |window, cx| cx.new(|cx| Workspace::new(session, buttons, window, cx)),
+        move |window, cx| cx.new(|cx| Workspace::opening(session, buttons, before, window, cx)),
     );
     cx.spawn(async move |cx| {
         if let Err(err) = opening.await {

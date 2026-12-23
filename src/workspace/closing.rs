@@ -153,7 +153,10 @@ impl Workspace {
                     self.close_tab(index, window, cx);
                 }
             }
-            Target::Window => window.remove_window(),
+            Target::Window => {
+                self.save(window, cx);
+                window.remove_window();
+            }
             Target::App => cx.quit(),
         }
     }

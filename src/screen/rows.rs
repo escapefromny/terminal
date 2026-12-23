@@ -11,7 +11,7 @@ const TAB_WIDTH: usize = 8;
 pub type Place = (usize, usize);
 
 /// The column a tab moves to.
-pub(super) fn after_tab(column: usize) -> usize {
+pub fn after_tab(column: usize) -> usize {
     (column / TAB_WIDTH + 1) * TAB_WIDTH
 }
 

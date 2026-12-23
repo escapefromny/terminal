@@ -15,6 +15,7 @@ pub use crate::element::{cell_size, grid_in};
 use crate::frame::{Frame, Viewing};
 use crate::keys::{self, KeyStyle};
 use crate::palette::Palette;
+use crate::restore::{self, PaneState, Seen};
 use crate::screen::BlockId;
 use crate::session::{GridSize, Session, SessionEvent, SessionOptions, SessionScreen};
 use crate::settings;
@@ -209,6 +210,32 @@ impl TerminalView {
     pub fn running_command(&self) -> Option<String> {
         let screen = self.session.screen.lock();
         screen.running_command().map(str::to_owned)
+    }
+
+    /// What to save of this terminal.
+    pub fn state(&self) -> PaneState {
+        let screen = self.session.screen.lock();
+        let live = screen.block(screen.count() - 1);
+        PaneState {
+            folder: live.info.whereabouts.folder.clone(),
+            recording: screen.record(restore::ROWS),
+        }
+    }
+
+    /// Changes when there is something new to save. Output of a running command counts now and
+    /// then.
+    pub fn seen(&self) -> Seen {
+        const NOW_AND_THEN: usize = 100;
+        let screen = self.session.screen.lock();
+        let live = screen.block(screen.count() - 1);
+        let running = screen.running_command().is_some();
+        let rows = if running {
+            1 + live.rows / NOW_AND_THEN
+        } else {
+            0
+        };
+        // How many there are says whether they were cleared.
+        (live.id, screen.count(), rows)
     }
 
     pub fn session(&self) -> &Session {

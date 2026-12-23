@@ -56,6 +56,7 @@ pub(super) const TEMPLATE: &str = "\
 # blink = true
 
 [window]
+# restore = false
 # custom_size = true
 # columns = 100
 # rows = 30
@@ -87,6 +88,8 @@ pub struct Settings {
     pub history: bool,
     pub cursor: CursorShape,
     pub blink: bool,
+    /// Whether to bring back the windows there were, with what was in them.
+    pub restore: bool,
     /// Whether windows open at the next two rather than at the usual size.
     pub custom_size: bool,
     pub columns: f32,
@@ -113,6 +116,7 @@ impl Default for Settings {
             history: true,
             cursor: CursorShape::Block,
             blink: false,
+            restore: true,
             custom_size: false,
             columns: 80.0,
             rows: 24.0,
@@ -176,13 +180,14 @@ impl Settings {
         ]
     }
 
-    fn switches(&mut self) -> [(&'static str, &'static str, &mut bool); 7] {
+    fn switches(&mut self) -> [(&'static str, &'static str, &mut bool); 8] {
         [
             ("theme", "follow_system", &mut self.follow_system),
             ("font", "minimum_contrast", &mut self.minimum_contrast),
             ("prompt", "pinned", &mut self.pinned_prompt),
             ("prompt", "history", &mut self.history),
             ("cursor", "blink", &mut self.blink),
+            ("window", "restore", &mut self.restore),
             ("window", "custom_size", &mut self.custom_size),
             ("background", "blur", &mut self.blur),
         ]

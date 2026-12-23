@@ -3,7 +3,10 @@
 //! A tab is a tree. Each split has any number of children side by side or stacked, so splitting
 //! twice the same way gives three neighbors rather than a pane nested in another.
 
+use std::collections::HashMap;
+
 use gpui::{Bounds, Pixels, Point, Size, point, px, size};
+use serde::{Deserialize, Serialize};
 
 /// Identifies a pane for as long as the window is open.
 pub type PaneId = u64;
@@ -15,7 +18,7 @@ const MIN_HEIGHT: Pixels = px(90.0);
 /// The line between two panes.
 pub const LINE: Pixels = px(1.0);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Axis {
     /// Side by side.
     Across,
@@ -69,7 +72,7 @@ pub enum Side {
     Down,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 enum Node {
     Pane(PaneId),
     Split {
@@ -107,7 +110,7 @@ impl Layout {
 }
 
 /// The panes of one tab, of which there is always at least one.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Panes {
     root: Node,
     active: PaneId,
@@ -119,6 +122,20 @@ impl Panes {
             root: Node::Pane(pane),
             active: pane,
         }
+    }
+
+    /// Every pane there is.
+    pub fn ids(&self) -> Vec<PaneId> {
+        let mut ids = Vec::new();
+        self.root.collect(&mut ids);
+        ids
+    }
+
+    /// The same panes under other names. One without a new name keeps its own.
+    pub fn renamed(mut self, names: &HashMap<PaneId, PaneId>) -> Self {
+        self.root.rename(names);
+        self.active = names.get(&self.active).copied().unwrap_or(self.active);
+        self
     }
 
     pub fn active(&self) -> PaneId {
@@ -230,6 +247,28 @@ impl Panes {
 }
 
 impl Node {
+    fn collect(&self, ids: &mut Vec<PaneId>) {
+        match self {
+            Self::Pane(id) => ids.push(*id),
+            Self::Split { children, .. } => {
+                for (child, _) in children {
+                    child.collect(ids);
+                }
+            }
+        }
+    }
+
+    fn rename(&mut self, names: &HashMap<PaneId, PaneId>) {
+        match self {
+            Self::Pane(id) => *id = names.get(id).copied().unwrap_or(*id),
+            Self::Split { children, .. } => {
+                for (child, _) in children {
+                    child.rename(names);
+                }
+            }
+        }
+    }
+
     fn contains(&self, pane: PaneId) -> bool {
         match self {
             Self::Pane(id) => *id == pane,

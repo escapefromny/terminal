@@ -14,6 +14,7 @@ pub mod palette;
 pub mod panes;
 pub mod prompt;
 mod pty_loop;
+pub mod restore;
 pub mod screen;
 pub mod session;
 pub mod settings;

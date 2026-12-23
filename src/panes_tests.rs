@@ -189,3 +189,23 @@ fn only_a_pane_that_is_here_can_be_active() {
     assert!(panes.activate(1));
     assert_eq!(panes.active(), 1);
 }
+
+#[test]
+fn panes_can_be_written_down_and_named_again() {
+    let area = Bounds::new(point(px(0.0), px(0.0)), size(px(1000.0), px(800.0)));
+    let mut panes = Panes::new(1);
+    assert!(panes.split(Axis::Across, 2, area) && panes.split(Axis::Down, 3, area));
+    assert_eq!(panes.ids(), [1, 2, 3]);
+    let text = serde_json::to_string(&panes).unwrap();
+    let again: Panes = serde_json::from_str(&text).unwrap();
+    assert_eq!(again, panes);
+
+    let names = HashMap::from([(1, 11), (2, 12), (3, 13)]);
+    let renamed = again.renamed(&names);
+    assert_eq!((renamed.ids(), renamed.active()), (vec![11, 12, 13], 13));
+    let bounds = |panes: &Panes| {
+        let panes = panes.layout(area).panes.into_iter();
+        panes.map(|(_, bounds)| bounds).collect::<Vec<_>>()
+    };
+    assert_eq!(bounds(&renamed), bounds(&panes));
+}

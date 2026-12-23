@@ -76,6 +76,16 @@ instead, and scroll away with it.
 The scrollbar comes out while scrolling, or with the mouse at the edge. Scrolled up, a button in the
 corner goes back to the bottom, as does Shift-End.
 
+## Previous session
+
+Quitting, or closing the last window, keeps the windows for the next time: their tabs, panes, folders
+and the last 1000 rows of each terminal, up to a line that says when that was. A command that was
+running isn't started again, but what it had printed is there. Windows are saved as they change, so
+they come back after a crash too.
+
+What was on screen is kept in `~/.local/state/escapefromny/terminal-windows/`, which only you can
+read. `restore = false` turns this off and removes it.
+
 ## Tabs and panes
 
 | Mac | Elsewhere | |
@@ -124,6 +134,7 @@ shape = "block"      # or "bar" or "underline"
 blink = false
 
 [window]             # how large to open one
+restore = true       # as it was the last time
 custom_size = true
 columns = 100        # 20 to 500
 rows = 30            # 5 to 200
@@ -191,6 +202,7 @@ Off the Mac, Ctrl-V pastes too, except in full-screen programs, which get it the
 | `window_frame.rs` | Shadow, rounded corners and resizing where the desktop leaves them to us |
 | `prompt.rs` | The dialog for a question, where the desktop doesn't have one |
 | `history.rs`, `history/` | The commands that have been run |
+| `restore.rs` | Windows from the last time |
 | `settings.rs`, `settings/` | What the user chose, and its file |
 | `settings_view.rs`, `settings_view/` | The settings tab |
 | `palette.rs`, `palette/`, `theme.rs` | Colors, keeping text readable, and the themes |

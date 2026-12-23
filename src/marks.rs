@@ -26,6 +26,8 @@ pub enum Mark {
     CommandEnd {
         exit: Option<i32>,
     },
+    /// What follows is a note of ours, in a block of its own.
+    Note,
     /// The visible screen was cleared.
     ScreenCleared,
     /// Everything was cleared, including what had scrolled away.
@@ -114,6 +116,9 @@ impl Scanner {
 }
 
 fn shell_mark(osc: &[u8]) -> Option<Mark> {
+    if osc == b"7133;note" {
+        return Some(Mark::Note);
+    }
     let mut fields = osc.strip_prefix(b"133;")?.split(|&byte| byte == b';');
     match fields.next()? {
         b"A" => {
@@ -148,6 +153,18 @@ fn shell_mark(osc: &[u8]) -> Option<Mark> {
         }
         _ => None,
     }
+}
+
+pub fn percent_encode(text: &str) -> String {
+    let mut encoded = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"_./ -".contains(&byte) {
+            encoded.push(char::from(byte));
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
 }
 
 fn percent_decode(text: &[u8]) -> String {

@@ -204,7 +204,7 @@ impl<L: EventListener> Screen<L> {
         if self.is_live(id) {
             return !self.is_full_screen() && (self.running || self.live_filter.is_some());
         }
-        self.block_by_id(id).is_some()
+        self.block_by_id(id).is_some_and(|block| !block.info.note)
     }
 
     /// Filters a block, or stops.

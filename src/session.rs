@@ -149,6 +149,8 @@ pub struct SessionOptions {
     pub working_directory: Option<PathBuf>,
     /// Added to the environment this process has.
     pub env: HashMap<String, String>,
+    /// What a terminal showed before, as [`Screen::record`] writes it, and what to say after it.
+    pub before: Option<(String, String)>,
 }
 
 /// The screen of a running session.
@@ -186,6 +188,7 @@ impl Session {
             shell.as_deref(),
             zdotdir.as_deref(),
         ));
+        let before = options.before;
         let options = Options {
             shell: options
                 .command
@@ -211,7 +214,11 @@ impl Session {
             palette: palette.clone(),
             size: size_cell.clone(),
         };
-        let screen = Arc::new(FairMutex::new(Screen::new(&size, listener.clone())));
+        let mut screen = Screen::new(&size, listener.clone());
+        if let Some((recording, note)) = &before {
+            screen.play(recording, note);
+        }
+        let screen = Arc::new(FairMutex::new(screen));
         pty_loop::spawn(receiver, pty, screen.clone(), listener)?;
 
         Ok((

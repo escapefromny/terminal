@@ -11,6 +11,7 @@ use gpui::{
 use super::SettingsView;
 use super::dropdown::{List, apply};
 use crate::field::{Field, FieldEvent};
+use crate::restore;
 use crate::settings::{self, COLUMNS, ROWS, Settings};
 use crate::title_bar;
 
@@ -231,6 +232,15 @@ impl SettingsView {
             rows.collect::<Vec<_>>()
         });
         self.section("Window")
+            .child(self.row(
+                "Bring back windows, tabs and what they showed",
+                self.switch("restore", chosen.restore, |_, cx| {
+                    apply(cx, |settings| settings.restore = !settings.restore);
+                    if !settings::current(cx).restore {
+                        restore::forget(cx);
+                    }
+                }),
+            ))
             .child(self.row(
                 "Open at a size of your own",
                 self.switch("custom-size", chosen.custom_size, |_, cx| {

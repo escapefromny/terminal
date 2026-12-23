@@ -42,6 +42,7 @@ impl Zsh {
             command: Some(("/bin/zsh".into(), vec!["-il".into()])),
             working_directory: Some("/".into()),
             env: all,
+            before: None,
         };
         let size = GridSize {
             columns: 60,

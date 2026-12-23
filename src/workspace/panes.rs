@@ -1,5 +1,7 @@
 //! Splitting tabs into panes, and showing them.
 
+use std::path::PathBuf;
+
 use gpui::{
     AnyElement, Bounds, Context, Hsla, IntoElement, ParentElement, Pixels, PromptLevel, Styled,
     Window, div, point, prelude::*, px, size,
@@ -10,6 +12,7 @@ use super::dividers::divider_listener;
 use super::tab::{Contents, Pane, Tab, TabId, Terminals};
 use crate::element::{cell_size, grid_in};
 use crate::panes::{Axis, PaneId, Side};
+use crate::restore::PaneState;
 use crate::session::SessionOptions;
 use crate::settings;
 use crate::settings_view::SettingsView;
@@ -20,15 +23,22 @@ use crate::window_frame::WindowFrame;
 /// Shows which pane has the keyboard.
 const ACTIVE_LINE: Pixels = px(2.0);
 
+/// What a new pane starts with.
+pub(super) enum Start {
+    New,
+    /// What it had before, and what to say after that.
+    Again(Option<PaneState>, String),
+}
+
 impl Workspace {
     /// The space below the tab bar. Panes are placed relative to it.
-    fn pane_area(window: &Window) -> Bounds<Pixels> {
+    pub(super) fn pane_area(window: &Window) -> Bounds<Pixels> {
         let inner = WindowFrame::of(window).inner_size(window.viewport_size());
         let height = (inner.height - title_bar::HEIGHT).max(px(0.0));
         Bounds::new(point(px(0.0), px(0.0)), size(inner.width, height))
     }
 
-    fn new_id(&mut self) -> u64 {
+    pub(super) fn new_id(&mut self) -> u64 {
         self.last_id += 1;
         self.last_id
     }
@@ -44,15 +54,28 @@ impl Workspace {
     }
 
     /// Starts a terminal at the size it will be shown, so its shell never redraws a prompt.
-    fn start_pane(
+    pub(super) fn start_pane(
         &mut self,
         id: PaneId,
         bounds: Bounds<Pixels>,
+        start: Start,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Pane> {
         let grid = grid_in(bounds.size, cell_size(cx));
-        let options = self.next_session(cx);
+        let options = match start {
+            Start::New => self.next_session(cx),
+            Start::Again(state, note) => {
+                let mut options = self.options.clone();
+                if let Some(state) = state {
+                    // It can have gone since.
+                    let folder = state.folder.map(PathBuf::from).filter(|it| it.is_dir());
+                    options.working_directory = folder.or(options.working_directory);
+                    options.before = Some((state.recording, note));
+                }
+                options
+            }
+        };
         let started = match TerminalView::start(options, grid, self.palette.clone()) {
             Ok(started) => started,
             Err(err) => {
@@ -83,7 +106,7 @@ impl Workspace {
     pub(super) fn open_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (id, pane) = (self.new_id(), self.new_id());
         let area = Self::pane_area(window);
-        if let Some(pane) = self.start_pane(pane, area, window, cx) {
+        if let Some(pane) = self.start_pane(pane, area, Start::New, window, cx) {
             let contents = Contents::Terminals(Terminals::new(pane));
             self.show_new_tab(id, contents, window, cx);
         }
@@ -130,7 +153,7 @@ impl Workspace {
         let Some(bounds) = panes.layout(area).bounds(id) else {
             return;
         };
-        if let Some(pane) = self.start_pane(id, bounds, window, cx)
+        if let Some(pane) = self.start_pane(id, bounds, Start::New, window, cx)
             && let Some(terminals) = self.active_terminals_mut()
         {
             terminals.panes = panes;

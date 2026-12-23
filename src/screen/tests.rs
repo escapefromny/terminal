@@ -19,6 +19,8 @@ mod input;
 mod live_filter;
 #[path = "pinned_tests.rs"]
 mod pinned;
+#[path = "recording_tests.rs"]
+mod recording;
 
 const PROMPT: &str = "\x1b]133;A\x07$ ";
 const ROW: f32 = 10.0;

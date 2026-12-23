@@ -24,6 +24,7 @@ pub mod filter;
 pub mod find;
 mod input;
 pub mod pinned;
+mod recording;
 pub mod rows;
 pub mod scroll;
 pub mod search;
@@ -60,6 +61,8 @@ pub struct BlockInfo {
     pub exit: Option<i32>,
     /// Where the shell was at the prompt.
     pub whereabouts: Whereabouts,
+    /// Whether this is a note of ours rather than from the shell.
+    pub note: bool,
 }
 
 impl BlockInfo {
@@ -259,6 +262,10 @@ impl<L: EventListener> Screen<L> {
                 self.at_prompt = true;
                 self.input_start = None;
                 self.live.whereabouts = whereabouts;
+            }
+            Mark::Note => {
+                self.finish_block();
+                self.live.note = true;
             }
             Mark::PromptEnd => {
                 let grid = self.term.grid();

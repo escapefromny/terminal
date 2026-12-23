@@ -45,7 +45,7 @@ fn everything_is_read() {
         "font = { family = \"Hack\", size = 14.5, minimum_contrast = false, weight = 500, line_height = 1.2 }\n\
          [prompt]\npinned = false\nhistory = false\n\
          [cursor]\nshape = \"underline\"\nblink = true\n\
-         [window]\ncustom_size = true\ncolumns = 100\nrows = 30\n\
+         [window]\nrestore = false\ncustom_size = true\ncolumns = 100\nrows = 30\n\
          [background]\nopacity = 0.85\nblur = true\n\
          [theme]\nname = \"A\"\nfollow_system = true\nlight = \"B\"\ndark = \"C\"",
     );
@@ -61,6 +61,7 @@ fn everything_is_read() {
         history: false,
         cursor: CursorShape::Underline,
         blink: true,
+        restore: false,
         custom_size: true,
         columns: 100.0,
         rows: 30.0,
