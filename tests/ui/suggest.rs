@@ -1,6 +1,6 @@
 //! Suggesting how a line goes on.
 
-use super::history_list::{File, open_with_history, wait_for_line};
+use super::history_list::{open_with_history, wait_for_line};
 use super::settings_tab::click;
 use super::*;
 use terminal::settings::AcceptKey;
@@ -20,20 +20,9 @@ fn change(cx: &mut VisualTestContext, change: impl FnOnce(&mut settings::Setting
     cx.run_until_parked();
 }
 
-/// Has Tab accept suggestions, which it doesn't unless asked to.
-fn open_for_tab<'a>(
-    name: &str,
-    commands: &[&str],
-    cx: &'a mut TestAppContext,
-) -> (Entity<Workspace>, File, &'a mut VisualTestContext) {
-    let (workspace, file, cx) = open_with_history(name, commands, cx);
-    change(cx, |settings| settings.accept_key = AcceptKey::Tab);
-    (workspace, file, cx)
-}
-
 #[gpui::test]
 fn tab_accepts_the_newest_that_goes_on(cx: &mut TestAppContext) {
-    let (workspace, _file, cx) = open_for_tab("tab", &["ls -a", "ls -l", "pwd"], cx);
+    let (workspace, _file, cx) = open_with_history("tab", &["ls -a", "ls -l", "pwd"], cx);
     assert!(!is_shown(cx), "there is nothing to go on from");
     cx.simulate_input("ls");
     wait_for_line(&workspace, "ls", cx);
@@ -45,7 +34,7 @@ fn tab_accepts_the_newest_that_goes_on(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn enter_runs_only_what_was_typed(cx: &mut TestAppContext) {
-    let (workspace, _file, cx) = open_for_tab("enter-typed", &["ls -l"], cx);
+    let (workspace, _file, cx) = open_with_history("enter-typed", &["ls -l"], cx);
     cx.simulate_input("ls");
     wait_for_line(&workspace, "ls", cx);
     assert!(is_shown(cx));
@@ -58,7 +47,7 @@ fn enter_runs_only_what_was_typed(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn it_goes_on_from_what_the_shell_has_yet_to_show(cx: &mut TestAppContext) {
-    let (workspace, _file, cx) = open_for_tab("fast", &["git status"], cx);
+    let (workspace, _file, cx) = open_with_history("fast", &["git status"], cx);
     cx.simulate_input("g");
     wait_for_line(&workspace, "g", cx);
     // Without a wait, so the screen still says "g".
@@ -69,7 +58,7 @@ fn it_goes_on_from_what_the_shell_has_yet_to_show(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn it_is_dropped_when_the_line_no_longer_fits(cx: &mut TestAppContext) {
-    let (workspace, _file, cx) = open_for_tab("other", &["git status"], cx);
+    let (workspace, _file, cx) = open_with_history("other", &["git status"], cx);
     cx.simulate_input("g");
     wait_for_line(&workspace, "g", cx);
     // Tab is then the shell's, and this one shows what it is sent.
@@ -83,7 +72,7 @@ fn it_is_dropped_when_the_line_no_longer_fits(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_word_can_be_taken_at_a_time(cx: &mut TestAppContext) {
-    let (workspace, _file, cx) = open_for_tab("word", &["git commit -m x"], cx);
+    let (workspace, _file, cx) = open_with_history("word", &["git commit -m x"], cx);
     let word = if cfg!(target_os = "macos") {
         "alt-right"
     } else {
@@ -101,7 +90,7 @@ fn a_word_can_be_taken_at_a_time(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn escape_turns_it_down_until_more_is_typed(cx: &mut TestAppContext) {
-    let (workspace, _file, cx) = open_for_tab("escape", &["ls -l"], cx);
+    let (workspace, _file, cx) = open_with_history("escape", &["ls -l"], cx);
     cx.simulate_input("l");
     wait_for_line(&workspace, "l", cx);
     cx.simulate_keystrokes("escape");
@@ -132,8 +121,9 @@ fn escape_clears_it_whichever_key_accepts(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn right_accepts_it_and_tab_is_the_shells(cx: &mut TestAppContext) {
+fn right_can_accept_it_and_leave_tab_to_the_shell(cx: &mut TestAppContext) {
     let (workspace, _file, cx) = open_with_history("right", &["ls -l"], cx);
+    change(cx, |settings| settings.accept_key = AcceptKey::Right);
     cx.simulate_input("ls");
     wait_for_line(&workspace, "ls", cx);
     assert!(is_shown(cx));
@@ -151,7 +141,7 @@ fn right_accepts_it_and_tab_is_the_shells(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_key_beside_it_can_be_clicked_or_hidden(cx: &mut TestAppContext) {
-    let (workspace, _file, cx) = open_for_tab("hint", &["ls -l"], cx);
+    let (workspace, _file, cx) = open_with_history("hint", &["ls -l"], cx);
     cx.simulate_input("l");
     wait_for_line(&workspace, "l", cx);
     click(HINT, cx);
@@ -168,7 +158,7 @@ fn the_key_beside_it_can_be_clicked_or_hidden(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn it_can_be_turned_off(cx: &mut TestAppContext) {
-    let (workspace, _file, cx) = open_for_tab("none", &["ls -l"], cx);
+    let (workspace, _file, cx) = open_with_history("none", &["ls -l"], cx);
     cx.simulate_input("ls");
     wait_for_line(&workspace, "ls", cx);
     assert!(is_shown(cx));
@@ -186,11 +176,11 @@ fn the_settings_choose_the_key(cx: &mut TestAppContext) {
     let (_, cx) = open("exec cat", cx);
     cx.dispatch_action(OpenSettings);
     let chosen = |cx: &mut VisualTestContext| cx.update(|_, cx| settings::current(cx));
-    assert_eq!(chosen(cx).accept_key, AcceptKey::Right);
-    click("accept-Tab", cx);
     assert_eq!(chosen(cx).accept_key, AcceptKey::Tab);
     click("accept-→", cx);
     assert_eq!(chosen(cx).accept_key, AcceptKey::Right);
+    click("accept-Tab", cx);
+    assert_eq!(chosen(cx).accept_key, AcceptKey::Tab);
     // There is no choosing a key for something that is off.
     change(cx, |settings| settings.suggestions = false);
     assert!(cx.debug_bounds("accept-Tab").is_none());

@@ -85,12 +85,12 @@ While typing, the newest of them that goes on from the line shows faintly after 
 
 | Mac | Elsewhere | |
 |---|---|---|
-| Right, End | Right, End | Accept it. The settings can have Tab do this instead of Right |
+| Tab, End | Tab, End | Accept it. The settings can have Right do this instead of Tab |
 | Option-Right | Ctrl-Right | Accept its next word |
 | Escape | Escape | Clear it, until more is typed |
 
-It isn't part of the line until then, so Enter runs only what was typed, and Tab is the shell's
-completion as always. With Tab as the key, it is the shell's again once a suggestion is cleared.
+It isn't part of the line until then, so Enter runs only what was typed. Tab is the shell's completion
+when there is no suggestion, or once it is cleared, and always is with Right as the key.
 A shell that makes suggestions of its own, as fish does, is left to it.
 
 ## Scrolling
@@ -156,7 +156,7 @@ minimum_contrast = true
 pinned = true        # at the bottom
 history = true
 suggestions = true   # from the history
-accept = "right"     # or "tab"
+accept = "tab"       # or "right"
 hint = true          # shows that key
 colors = true        # for the parts of a command
 

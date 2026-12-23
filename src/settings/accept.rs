@@ -7,7 +7,7 @@ pub enum AcceptKey {
 }
 
 impl AcceptKey {
-    pub const ALL: [Self; 2] = [Self::Right, Self::Tab];
+    pub const ALL: [Self; 2] = [Self::Tab, Self::Right];
 
     /// What the key is called in key presses, and in the file.
     pub fn key(self) -> &'static str {
