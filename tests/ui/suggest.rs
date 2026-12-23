@@ -113,6 +113,25 @@ fn escape_turns_it_down_until_more_is_typed(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn escape_clears_it_whichever_key_accepts(cx: &mut TestAppContext) {
+    let (workspace, _file, cx) = open_with_history("clear", &["ls -l"], cx);
+    for key in AcceptKey::ALL {
+        change(cx, |settings| settings.accept_key = key);
+        cx.simulate_input("l");
+        wait_for_line(&workspace, "l", cx);
+        assert!(is_shown(cx), "{key:?}");
+        cx.simulate_keystrokes("escape");
+        assert!(!is_shown(cx), "{key:?}");
+        // The shell was sent nothing, and with more typed there is another.
+        cx.simulate_input("s");
+        wait_for_line(&workspace, "ls", cx);
+        assert!(is_shown(cx), "{key:?}");
+        cx.simulate_keystrokes("backspace backspace");
+        wait_for_line(&workspace, "", cx);
+    }
+}
+
+#[gpui::test]
 fn right_accepts_it_and_tab_is_the_shells(cx: &mut TestAppContext) {
     let (workspace, _file, cx) = open_with_history("right", &["ls -l"], cx);
     cx.simulate_input("ls");

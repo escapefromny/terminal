@@ -17,7 +17,7 @@ use crate::frame::{Frame, Span, TextStyle};
 use crate::history;
 use crate::keys;
 use crate::screen::suggest::Typed;
-use crate::settings::{self, AcceptKey};
+use crate::settings;
 
 /// How long the shell can take to show what was typed before we go by the screen again.
 const PATIENCE: Duration = Duration::from_millis(250);
@@ -169,9 +169,8 @@ impl TerminalView {
         let (key, modifiers) = (event.keystroke.key.as_str(), event.keystroke.modifiers);
         let plain = !modifiers.modified();
         let accept = settings::current(cx).accept_key;
-        // So that Tab can still be the shell's. Otherwise nothing is in the way, and Escape has
-        // uses in vi mode.
-        if plain && key == "escape" && accept == AcceptKey::Tab {
+        // The shell doesn't hear of it, or it would take the next key as one with Alt.
+        if plain && key == "escape" {
             let found = self.suggesting.found.as_ref();
             self.suggesting.dismissed = found.map(|(line, _)| line.clone());
             self.suggesting.shown = None;

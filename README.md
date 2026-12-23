@@ -87,9 +87,10 @@ While typing, the newest of them that goes on from the line shows faintly after 
 |---|---|---|
 | Right, End | Right, End | Accept it. The settings can have Tab do this instead of Right |
 | Option-Right | Ctrl-Right | Accept its next word |
+| Escape | Escape | Clear it, until more is typed |
 
 It isn't part of the line until then, so Enter runs only what was typed, and Tab is the shell's
-completion as always. With Tab as the key, Escape turns a suggestion down and leaves Tab to the shell.
+completion as always. With Tab as the key, it is the shell's again once a suggestion is cleared.
 A shell that makes suggestions of its own, as fish does, is left to it.
 
 ## Scrolling
