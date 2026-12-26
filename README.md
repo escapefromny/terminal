@@ -3,6 +3,29 @@
 A terminal built on [gpui](https://gpui.rs) and `alacritty_terminal`, with a block for each
 command. Part of EscapeFromNY, as `org.escapefromny.Terminal`.
 
+## Install
+
+With [Homebrew](https://brew.sh) on macOS or Linux:
+
+```sh
+brew tap escapefromny/tap
+brew trust escapefromny/tap
+```
+
+macOS (`.app` bundle in `/Applications` plus `efny-terminal` on `PATH`):
+
+```sh
+brew install --cask --no-quarantine escapefromny/tap/efny-terminal
+```
+
+Linux or macOS CLI binary:
+
+```sh
+brew install escapefromny/tap/efny-terminal
+```
+
+Or build from source:
+
     cargo run --release          # run it
     scripts/bundle-macos.sh      # build target/bundle/Terminal.app
     scripts/install-linux.sh     # install for this user, with a launcher and icon

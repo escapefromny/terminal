@@ -1,0 +1,267 @@
+name: Release
+
+# Releases the version already in Cargo.toml, with the notes already under its
+# heading in CHANGELOG.md. Builds prebuilt macOS and Linux binaries (plus macOS
+# .app bundles), publishes the GitHub release, and updates the Homebrew tap's
+# formula and cask.
+#
+#   gh workflow run release.yml --repo escapefromny/terminal
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    name: Verify
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Read the version
+        id: version
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 --locked |
+            jq -r '.packages[] | select(.name == "terminal") | .version')
+          echo "Releasing $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Refuse a version that is already tagged
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
+            echo "::error::v$VERSION is already tagged. Bump the version in Cargo.toml and add its CHANGELOG.md entry first."
+            exit 1
+          fi
+      - name: CHANGELOG.md has notes for this version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if ! scripts/changelog_notes.sh "$VERSION" > /dev/null 2> "$RUNNER_TEMP/notes-error"; then
+            echo "::error::$(cat "$RUNNER_TEMP/notes-error")"
+            exit 1
+          fi
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: verify
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            native: true
+            platform: macos
+          - target: x86_64-apple-darwin
+            os: macos-latest
+            native: false
+            platform: macos
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+            native: true
+            platform: linux
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-22.04-arm
+            native: true
+            platform: linux
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libxcb1-dev \
+            libxcb-xkb-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libwayland-dev \
+            libfontconfig1-dev \
+            libfreetype6-dev \
+            libvulkan-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Smoke test
+        if: matrix.native
+        run: target/${{ matrix.target }}/release/terminal --version
+      - name: Package binary tarball
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: scripts/package.sh "target/$TARGET/release/terminal" "$VERSION" "$TARGET" dist
+      - name: Package macOS app bundle
+        if: matrix.platform == 'macos'
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: scripts/package-macos-app.sh "target/$TARGET/release/terminal" "$VERSION" "$TARGET" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          SHA: ${{ github.sha }}
+        run: |
+          TAG="v$VERSION"
+          count=$(find dist -name '*.tar.gz' | wc -l)
+          if [ "$count" -ne 6 ]; then
+            echo "::error::Expected 6 tarballs (4 binary + 2 macOS app), found $count"
+            exit 1
+          fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            published=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+            if ! printf '%s\n' "$published" | scripts/missing_assets.sh dist > missing 2> missing-error; then
+              echo "::error::$(cat missing-error)"
+              exit 1
+            fi
+            if [ -s missing ]; then
+              xargs gh release upload "$TAG" < missing
+            else
+              echo "Release $TAG already has every asset; nothing uploaded."
+            fi
+          else
+            case $VERSION in
+              *-*)
+                prerelease=--prerelease
+                install="A pre-release; Homebrew stays on the latest stable release. Download the archive for your platform from the assets below."
+                ;;
+              *)
+                prerelease=
+                install=$(printf '%s\n' \
+                  'Install with Homebrew:' '' '```sh' \
+                  'brew tap escapefromny/tap' \
+                  'brew trust escapefromny/tap' \
+                  '' \
+                  '# macOS (.app bundle in /Applications + CLI binary)' \
+                  'brew install --cask --no-quarantine escapefromny/tap/efny-terminal' \
+                  '' \
+                  '# Linux or macOS CLI binary' \
+                  'brew install escapefromny/tap/efny-terminal' '```')
+                ;;
+            esac
+            {
+              scripts/changelog_notes.sh "$VERSION"
+              printf '\n## Install\n\n%s\n' "$install"
+            } > notes.md
+            gh release create "$TAG" dist/* --target "$SHA" \
+              --title "efny-terminal $VERSION" --notes-file notes.md \
+              ${prerelease:+"$prerelease"}
+          fi
+
+  tap:
+    name: Homebrew tap
+    needs: [verify, release]
+    if: ${{ !contains(needs.verify.outputs.version, '-') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: homebrew-tap
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Choose tap credentials
+        id: auth
+        env:
+          TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+        run: |
+          if ! method=$(scripts/tap_auth.sh 2> auth-error); then
+            echo "::error::$(cat auth-error)"
+            exit 1
+          fi
+          echo "Updating the tap over $method."
+          echo "method=$method" >> "$GITHUB_OUTPUT"
+      - name: Check out the tap (deploy key)
+        if: steps.auth.outputs.method == 'ssh'
+        uses: actions/checkout@v4
+        with:
+          repository: escapefromny/homebrew-tap
+          ref: main
+          ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
+          path: tap
+      - name: Check out the tap (token)
+        if: steps.auth.outputs.method == 'token'
+        uses: actions/checkout@v4
+        with:
+          repository: escapefromny/homebrew-tap
+          ref: main
+          token: ${{ secrets.TAP_TOKEN }}
+          path: tap
+      - name: Write formula and cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          decision=$(scripts/tap_should_update.sh "$VERSION" tap/Formula/efny-terminal.rb)
+          if [ "$decision" = skip ]; then
+            echo "::notice::Tap left as it is: $VERSION is older than the version it installs."
+            exit 0
+          fi
+          gh release download "v$VERSION" -p '*.sha256' -D dist
+          mkdir -p tap/Formula tap/Casks
+          scripts/formula.sh --version "$VERSION" --dist dist > tap/Formula/efny-terminal.rb
+          scripts/cask.sh --version "$VERSION" --dist dist > tap/Casks/efny-terminal.rb
+          ruby -c tap/Formula/efny-terminal.rb
+          ruby -c tap/Casks/efny-terminal.rb
+      - name: Commit and push
+        working-directory: tap
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          git add Formula/efny-terminal.rb Casks/efny-terminal.rb
+          if git diff --cached --quiet; then
+            echo "Tap already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "efny-terminal $VERSION"
+          git push origin HEAD:main

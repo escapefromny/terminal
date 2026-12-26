@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
 description = "A terminal built on gpui and alacritty_terminal"
+repository = "https://github.com/escapefromny/terminal"
 license = "MIT"
 publish = false
 
@@ -39,3 +40,4 @@ debug = false
 
 [profile.release]
 lto = "thin"
+strip = true
