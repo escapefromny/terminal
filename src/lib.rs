@@ -1,6 +1,7 @@
 //! A terminal built on gpui and alacritty_terminal.
 
 pub mod app;
+pub mod cli;
 mod element;
 pub mod feed;
 mod field;
