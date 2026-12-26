@@ -57,7 +57,39 @@ jobs:
             exit 1
           fi
 
-  build:
+  build-macos:
+    name: Build macOS (arm64 + x86_64)
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-universal
+      - name: Build aarch64-apple-darwin
+        run: cargo build --release --locked --target aarch64-apple-darwin
+      - name: Smoke test aarch64-apple-darwin
+        run: target/aarch64-apple-darwin/release/terminal --version
+      - name: Build x86_64-apple-darwin
+        run: cargo build --release --locked --target x86_64-apple-darwin
+      - name: Package macOS binaries and app bundles
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            scripts/package.sh "target/$target/release/terminal" "$VERSION" "$target" dist
+            scripts/package-macos-app.sh "target/$target/release/terminal" "$VERSION" "$target" dist
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos
+          path: dist/*
+          if-no-files-found: error
+
+  build-linux:
     name: Build ${{ matrix.target }}
     needs: verify
     runs-on: ${{ matrix.os }}
@@ -65,26 +97,13 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - target: aarch64-apple-darwin
-            os: macos-latest
-            native: true
-            platform: macos
-          - target: x86_64-apple-darwin
-            os: macos-latest
-            native: false
-            platform: macos
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-22.04
-            native: true
-            platform: linux
           - target: aarch64-unknown-linux-gnu
             os: ubuntu-22.04-arm
-            native: true
-            platform: linux
     steps:
       - uses: actions/checkout@v4
       - name: Install Linux build dependencies
-        if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -109,19 +128,12 @@ jobs:
       - name: Build
         run: cargo build --release --locked --target ${{ matrix.target }}
       - name: Smoke test
-        if: matrix.native
         run: target/${{ matrix.target }}/release/terminal --version
       - name: Package binary tarball
         env:
           VERSION: ${{ needs.verify.outputs.version }}
           TARGET: ${{ matrix.target }}
         run: scripts/package.sh "target/$TARGET/release/terminal" "$VERSION" "$TARGET" dist
-      - name: Package macOS app bundle
-        if: matrix.platform == 'macos'
-        env:
-          VERSION: ${{ needs.verify.outputs.version }}
-          TARGET: ${{ matrix.target }}
-        run: scripts/package-macos-app.sh "target/$TARGET/release/terminal" "$VERSION" "$TARGET" dist
       - uses: actions/upload-artifact@v4
         with:
           name: dist-${{ matrix.target }}
@@ -130,7 +142,7 @@ jobs:
 
   release:
     name: GitHub release
-    needs: [verify, build]
+    needs: [verify, build-macos, build-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -180,7 +192,6 @@ jobs:
                   '' \
                   '# macOS (.app bundle in /Applications + CLI binary)' \
                   'brew install --cask escapefromny/tap/efny-terminal' \
-                  'xattr -dr com.apple.quarantine "/Applications/EFNY Terminal.app"' \
                   '' \
                   '# Linux or macOS CLI binary' \
                   'brew install escapefromny/tap/efny-terminal' '```')

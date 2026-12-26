@@ -16,7 +16,6 @@ macOS (`.app` bundle in `/Applications` plus `efny-terminal` on `PATH`):
 
 ```sh
 brew install --cask escapefromny/tap/efny-terminal
-xattr -dr com.apple.quarantine "/Applications/EFNY Terminal.app"
 ```
 
 Linux or macOS CLI binary:
@@ -25,11 +24,11 @@ Linux or macOS CLI binary:
 brew install escapefromny/tap/efny-terminal
 ```
 
-Or build from source:
+Or build and install from source:
 
-    cargo run --release          # run it
-    scripts/bundle-macos.sh      # build target/bundle/Terminal.app
-    scripts/install-linux.sh     # install for this user, with a launcher and icon
+    ./install.sh                 # debug build for local development
+    ./install.sh --release       # release build
+    cargo run --release          # run without installing
     cargo test                   # includes real shells on real PTYs
 
 ## Blocks

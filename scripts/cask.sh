@@ -91,16 +91,16 @@ cask "$NAME" do
          intel: "$intel_sha"
 
   url "$base_url/$NAME-#{version}-#{arch}-apple-darwin.app.tar.gz"
-  name "EFNY Terminal"
+  name "Terminal"
   desc "$desc"
   homepage "$homepage"
 
-  app "EFNY Terminal.app"
-  binary "#{appdir}/EFNY Terminal.app/Contents/MacOS/$NAME"
+  app "Terminal.app"
+  binary "#{appdir}/Terminal.app/Contents/MacOS/$NAME"
 
-  caveats <<~EOS
-    EFNY Terminal is ad-hoc signed. If macOS Gatekeeper blocks it on first launch, run:
-      xattr -dr com.apple.quarantine "#{appdir}/EFNY Terminal.app"
-  EOS
+  postflight do
+    system_command "/usr/bin/xattr",
+                   args: ["-dr", "com.apple.quarantine", "#{appdir}/Terminal.app"]
+  end
 end
 EOF

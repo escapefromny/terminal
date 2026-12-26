@@ -66,7 +66,7 @@ case $target in
         cat > "$stage/share/applications/$APP_ID.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=EFNY Terminal
+Name=Terminal
 Comment=A terminal with a block for each command
 Exec=$NAME
 Icon=$APP_ID

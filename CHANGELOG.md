@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+- Rename the macOS bundle and desktop app display name back to `Terminal` (`Terminal.app`).
+- Strip macOS Gatekeeper quarantine automatically in the Homebrew cask `postflight`.
+- Add `./install.sh` (debug by default, `--release` for release builds) for local macOS and Linux development installs.
+
 ## 0.1.0
 
 Initial public release of EFNY Terminal (`efny-terminal`).

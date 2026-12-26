@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Package a built macOS binary as an EFNY Terminal.app bundle archive for the
+# Package a built macOS binary as a Terminal.app bundle archive for the
 # Homebrew cask.
 #
 #   scripts/package-macos-app.sh <binary> <version> <target> [dist-dir]
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 NAME=efny-terminal
-APP_NAME="EFNY Terminal.app"
+APP_NAME="Terminal.app"
 APP_ID=org.escapefromny.Terminal
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 
@@ -72,8 +72,8 @@ cat > "$app/Contents/Info.plist" <<EOF
     <key>CFBundleExecutable</key><string>$NAME</string>
     <key>CFBundleIdentifier</key><string>$APP_ID</string>
     <key>CFBundleIconFile</key><string>Terminal</string>
-    <key>CFBundleName</key><string>EFNY Terminal</string>
-    <key>CFBundleDisplayName</key><string>EFNY Terminal</string>
+    <key>CFBundleName</key><string>Terminal</string>
+    <key>CFBundleDisplayName</key><string>Terminal</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$version</string>
