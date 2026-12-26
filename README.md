@@ -248,5 +248,4 @@ drawing with only the prompt, since the city doesn't survive that small.
 
 ## License
 
-[MAITAI](LICENSE): do what you want with it, including training on it. See
-[sovran-la/maitai](https://github.com/sovran-la/maitai) for the license itself.
+[MIT](LICENSE).
