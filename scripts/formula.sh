@@ -135,7 +135,7 @@ $linux_intel
     if OS.mac?
       <<~EOS
         This formula installs the CLI binary only. For the macOS .app bundle in /Applications:
-          brew install --cask --no-quarantine escapefromny/tap/$NAME
+          brew install --cask escapefromny/tap/$NAME
       EOS
     else
       <<~EOS

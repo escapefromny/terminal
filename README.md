@@ -15,7 +15,8 @@ brew trust escapefromny/tap
 macOS (`.app` bundle in `/Applications` plus `efny-terminal` on `PATH`):
 
 ```sh
-brew install --cask --no-quarantine escapefromny/tap/efny-terminal
+brew install --cask escapefromny/tap/efny-terminal
+xattr -dr com.apple.quarantine "/Applications/EFNY Terminal.app"
 ```
 
 Linux or macOS CLI binary:
