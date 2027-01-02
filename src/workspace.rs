@@ -20,7 +20,6 @@ use crate::settings;
 use crate::tab_drag::BarDrag;
 use crate::tab_title;
 use crate::tabs::TabList;
-use crate::title_bar::ButtonSource;
 use crate::view::{TerminalEvent, TerminalView};
 use crate::window_frame::WindowFrame;
 
@@ -70,7 +69,6 @@ pub struct Workspace {
     palette: Arc<Palette>,
     cursor: CursorStyle,
     options: SessionOptions,
-    button_source: ButtonSource,
     user: String,
     host: String,
     drag: BarDrag<TabId>,
@@ -92,19 +90,13 @@ pub struct Workspace {
 impl Workspace {
     /// Opens with one tab. `options` applies to every tab opened here, except that later ones start
     /// in the folder of the tab that was showing.
-    pub fn new(
-        options: SessionOptions,
-        button_source: ButtonSource,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        Self::opening(options, button_source, None, window, cx)
+    pub fn new(options: SessionOptions, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::opening(options, None, window, cx)
     }
 
     /// Opens with the tabs that a window had before, if this is one that is coming back.
     pub fn opening(
         options: SessionOptions,
-        button_source: ButtonSource,
         before: Option<WindowState>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -114,7 +106,6 @@ impl Workspace {
             palette: settings::palette(cx),
             cursor: settings::current(cx).cursor_style(),
             options,
-            button_source,
             user: std::env::var("USER").unwrap_or_default(),
             host: tab_title::host(),
             drag: BarDrag::default(),
@@ -256,7 +247,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|workspace, _: &NewWindow, window, cx| {
                 let session = workspace.next_session(cx);
                 let from = window.bounds().origin;
-                open_window(session, workspace.button_source, Place::Beside(from), cx);
+                open_window(session, Place::Beside(from), cx);
             }))
             .on_action(cx.listener(|workspace, _: &NewTab, window, cx| {
                 workspace.open_tab(window, cx);

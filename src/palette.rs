@@ -132,6 +132,10 @@ impl Palette {
         }
     }
 
+    pub fn is_dark(&self) -> bool {
+        self.background.luminance() <= 0.4
+    }
+
     /// Laid over the background of a selected block, whatever that background is.
     pub fn over_selected_block(&self) -> gpui::Hsla {
         // A bright color, or any color on white, stands out with less of it.

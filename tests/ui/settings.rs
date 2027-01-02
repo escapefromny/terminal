@@ -74,7 +74,7 @@ fn settings_have_no_panes_but_other_tabs_open_beside_them(cx: &mut TestAppContex
 
 #[gpui::test]
 fn the_gear_is_across_from_the_window_buttons(cx: &mut TestAppContext) {
-    let (_, cx) = open_with("exec cat", ButtonSource::Drawn, cx);
+    let (_, cx) = open("exec cat", cx);
     let gear = center("open-settings", cx).x;
     let (tab, new_tab) = (center("tab-0", cx).x, center("new-tab", cx).x);
     match cx.debug_bounds("window-close") {

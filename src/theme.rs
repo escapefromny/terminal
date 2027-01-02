@@ -18,7 +18,7 @@ pub struct Theme {
 
 impl Theme {
     pub fn is_light(&self) -> bool {
-        self.palette.background.luminance() > 0.4
+        !self.palette.is_dark()
     }
 
     /// Reads a theme from a file. `name` is what to call it unless it says.

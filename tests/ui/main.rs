@@ -33,7 +33,7 @@ use terminal::app::bind_keys;
 use terminal::screen::{BLOCK_PADDING, OUTPUT_GAP, rows};
 use terminal::session::SessionOptions;
 use terminal::settings;
-use terminal::title_bar::{ButtonSource, MIN_GRAB_WIDTH};
+use terminal::title_bar::MIN_GRAB_WIDTH;
 use terminal::view::TerminalView;
 use terminal::workspace::{CloseTab, NewTab, NextTab, PreviousTab, SelectTab, Workspace};
 
@@ -42,14 +42,6 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 /// Opens a window whose tabs each run `script`.
 fn open<'a>(
     script: &str,
-    cx: &'a mut TestAppContext,
-) -> (Entity<Workspace>, &'a mut VisualTestContext) {
-    open_with(script, ButtonSource::NATIVE, cx)
-}
-
-fn open_with<'a>(
-    script: &str,
-    buttons: ButtonSource,
     cx: &'a mut TestAppContext,
 ) -> (Entity<Workspace>, &'a mut VisualTestContext) {
     allow_many_shells();
@@ -67,8 +59,7 @@ fn open_with<'a>(
         working_directory: Some("/".into()),
         ..SessionOptions::default()
     };
-    let (workspace, cx) =
-        cx.add_window_view(|window, cx| Workspace::new(options, buttons, window, cx));
+    let (workspace, cx) = cx.add_window_view(|window, cx| Workspace::new(options, window, cx));
     cx.run_until_parked();
     (workspace, cx)
 }

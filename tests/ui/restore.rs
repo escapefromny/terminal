@@ -49,9 +49,9 @@ fn open_again(
         working_directory: Some("/".into()),
         ..SessionOptions::default()
     };
-    let window = cx.cx.add_window(|window, cx| {
-        Workspace::opening(options, ButtonSource::NATIVE, Some(state), window, cx)
-    });
+    let window = cx
+        .cx
+        .add_window(|window, cx| Workspace::opening(options, Some(state), window, cx));
     let workspace = window.root(&mut cx.cx).unwrap();
     let cx = VisualTestContext::from_window(window.into(), &cx.cx).into_mut();
     cx.run_until_parked();

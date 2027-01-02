@@ -7,7 +7,6 @@ use crate::prompt;
 use crate::restore;
 use crate::session::SessionOptions;
 use crate::settings::{self, Settings};
-use crate::title_bar::ButtonSource;
 use crate::view::{
     ClearBlocks, Copy, CopyCommand, CopyOutput, Cut, FilterBlock, Find, Paste, ScrollPageDown,
     ScrollPageUp, ScrollToBottom, ScrollToTop, SelectInput, SelectNewerBlock, SelectOlderBlock,
@@ -64,18 +63,18 @@ fn open_windows(cx: &mut App) {
     })
     .detach();
     if before.is_empty() {
-        open_window(first_session(), ButtonSource::NATIVE, Place::Middle, cx);
+        open_window(first_session(), Place::Middle, cx);
     }
     for window in before {
         let place = Place::Again(Box::new(window));
-        open_window(first_session(), ButtonSource::NATIVE, place, cx);
+        open_window(first_session(), place, cx);
     }
 }
 
 /// Handles what can be asked for while no window has the keyboard, as from the Mac's dock.
 pub fn handle_without_window(cx: &mut App) {
     cx.on_action(|_: &NewWindow, cx| {
-        open_window(first_session(), ButtonSource::NATIVE, Place::Middle, cx);
+        open_window(first_session(), Place::Middle, cx);
     });
     cx.on_action(|_: &Quit, cx| {
         let mut windows = cx.windows().into_iter();

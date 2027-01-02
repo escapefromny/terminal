@@ -1,5 +1,6 @@
 //! Draws the tab bar, which is also the window's title bar.
 
+use efnyui::buttons;
 use gpui::{
     Context, Div, ElementId, Hsla, IntoElement, MouseButton, MouseDownEvent, ParentElement,
     Stateful, Styled, Window, div, prelude::*, px,
@@ -21,19 +22,19 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let ends = Ends::current(self.button_source, window, cx);
+        let ends = Ends::current(window, cx);
         let corners = WindowFrame::of(window).corners();
-        let active = window.is_window_active();
         let hoverable = title_bar::mouse_is_inside(window);
-        let idle = self.palette.faint();
+        let dark = self.palette.is_dark();
         let this = cx.entity();
-        let window_buttons = |side: &[_]| {
+        let window_buttons = |side: &[_], window: &Window| {
             let workspace = this.clone();
-            title_bar::buttons(side, active, hoverable, idle, move |window, cx| {
+            let drawn = buttons::draw(side, dark, window, move |window, cx| {
                 workspace.update(cx, |workspace, cx| {
                     workspace.ask_to_close(Target::Window, window, cx);
                 });
-            })
+            });
+            drawn.map(|drawn| div().flex_none().px(buttons::INSET).child(drawn))
         };
         let active_tab = TabBounds::default();
         let tabs = self.render_tabs(&active_tab, window, cx);
@@ -77,7 +78,7 @@ impl Workspace {
                     workspace.drag.press(event.position, None);
                 }),
             )
-            .children(window_buttons(&ends.left))
+            .children(window_buttons(&ends.left, window))
             .child(grab_area("grab-start").flex_none().w(ends.reserved))
             .children(first)
             .child(
@@ -137,7 +138,7 @@ impl Workspace {
                     .min_w(title_bar::MIN_GRAB_WIDTH),
             )
             .children(last)
-            .children(window_buttons(&ends.right))
+            .children(window_buttons(&ends.right, window))
     }
 
     fn settings_button(

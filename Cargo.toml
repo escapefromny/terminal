@@ -12,6 +12,8 @@ publish = false
 alacritty_terminal = { version = "0.26", default-features = false }
 anyhow = "1"
 async-channel = "2.5"
+# What our programs share on the screen: here, the window's buttons.
+efnyui = { git = "https://github.com/escapefromny/desktop", rev = "633bdd2d577a32f5b386a082f7360e4d4eaa0972" }
 env_logger = "0.11"
 gpui = "0.3"
 gpui_platform = { version = "0.3", features = ["font-kit", "wayland", "x11"] }
@@ -30,6 +32,13 @@ unicode-width = "0.2"
 [dev-dependencies]
 rustix = { version = "1", features = ["process"] }
 gpui = { version = "0.3", features = ["test-support"] }
+
+# gpui 0.3.0 with a dragged window still looking like the one in use
+# (https://github.com/zed-industries/gpui/pull/1357). Goes once a release has that.
+[patch.crates-io]
+gpui = { git = "https://github.com/escapefromny/gpui", rev = "e017877932386b5e1a5afee7f64ee3e2ea7b2046" }
+gpui_platform = { git = "https://github.com/escapefromny/gpui", rev = "e017877932386b5e1a5afee7f64ee3e2ea7b2046" }
+gpui_platform_linux = { git = "https://github.com/escapefromny/gpui", rev = "e017877932386b5e1a5afee7f64ee3e2ea7b2046" }
 
 [profile.dev]
 opt-level = 1

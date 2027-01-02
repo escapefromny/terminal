@@ -9,7 +9,7 @@ use crate::element::{cell_size, view_size};
 use crate::restore::WindowState;
 use crate::session::SessionOptions;
 use crate::settings;
-use crate::title_bar::{self, ButtonSource};
+use crate::title_bar;
 use crate::window_frame::WindowFrame;
 use crate::workspace::Workspace;
 
@@ -64,12 +64,7 @@ pub(crate) enum Place {
 }
 
 /// Opens a window with one tab, or with those it had before.
-pub(crate) fn open_window(
-    session: SessionOptions,
-    buttons: ButtonSource,
-    place: Place,
-    cx: &mut App,
-) {
+pub(crate) fn open_window(session: SessionOptions, place: Place, cx: &mut App) {
     let surface = WindowFrame::surface_for(window_size(cx));
     let (from, before) = match place {
         Place::Middle => (None, None),
@@ -108,7 +103,7 @@ pub(crate) fn open_window(
             window_min_size: Some(MIN_SIZE),
             ..WindowOptions::default()
         },
-        move |window, cx| cx.new(|cx| Workspace::opening(session, buttons, before, window, cx)),
+        move |window, cx| cx.new(|cx| Workspace::opening(session, before, window, cx)),
     );
     cx.spawn(async move |cx| {
         if let Err(err) = opening.await {

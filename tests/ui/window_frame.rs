@@ -11,9 +11,11 @@ fn tile(tiling: Tiling, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
+// The Mac draws its own.
+#[cfg(not(target_os = "macos"))]
 #[gpui::test]
 fn drawn_buttons_sit_in_the_bar_and_close_the_window(cx: &mut TestAppContext) {
-    let (_, cx) = open_with("sleep 60", ButtonSource::Drawn, cx);
+    let (_, cx) = open("sleep 60", cx);
     // A desktop that draws its own title bar gets no second set of buttons.
     assert!(cx.debug_bounds("window-close").is_none());
 
@@ -34,7 +36,7 @@ fn drawn_buttons_sit_in_the_bar_and_close_the_window(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_frame_goes_around_everything(cx: &mut TestAppContext) {
-    let (workspace, cx) = open_with("sleep 60", ButtonSource::Drawn, cx);
+    let (workspace, cx) = open("sleep 60", cx);
     cx.simulate_resize(gpui::size(px(1000.0), px(700.0)));
     let columns = |cx: &mut VisualTestContext| {
         active(&workspace, cx).read_with(cx, |view, _| view.session().size().columns)
@@ -66,7 +68,7 @@ fn the_frame_goes_around_everything(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn panes_reach_the_edges_of_the_window_at_any_scale(cx: &mut TestAppContext) {
-    let (_, cx) = open_with("sleep 60", ButtonSource::Drawn, cx);
+    let (_, cx) = open("sleep 60", cx);
     cx.dispatch_action(SplitRight);
     cx.dispatch_action(SplitDown);
     for scale in [1.0, 1.25, 1.333_333_4, 1.5, 1.666_666_6, 1.75, 2.0] {
